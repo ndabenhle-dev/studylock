@@ -289,14 +289,14 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
         return (
           <div className="text-center pb-6 border-b-2 border-stone-900 space-y-1">
             <div className="text-xs font-bold tracking-widest uppercase text-emerald-700">
-              STUDYFORGE ACADEMIC CURRICULUM DIVISION
+              STUDYLOCK ACADEMIC CURRICULUM DIVISION
             </div>
             <div className="text-xs font-bold tracking-wider uppercase text-stone-800">
               CAPS BENCHMARK CURRICULUM SPECIFICATION
             </div>
             <div className="py-2">
               <div className="text-xl sm:text-2xl font-black tracking-wide uppercase text-stone-900">
-                STUDYFORGE ORIGINAL BENCHMARK PAPER
+                STUDYLOCK ORIGINAL BENCHMARK PAPER
               </div>
               <div className="text-sm font-semibold tracking-wider text-stone-700 italic">
                 AUTHENTIC HIGH-FIDELITY ASSESSMENT
@@ -307,7 +307,7 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
             </div>
             <div className="pt-1">
               <span className="inline-block px-2.5 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
-                StudyForge Original
+                StudyLock Original
               </span>
             </div>
           </div>
@@ -331,7 +331,7 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
     else if (isTeacher) centerLabel = `Educator Revision — Grade ${paper.grade}`;
     else if (isPublisher) centerLabel = `Publisher Practice — Grade ${paper.grade}`;
 
-    let rightLabel = `StudyForge / ${paper.year}`;
+    let rightLabel = `StudyLock / ${paper.year}`;
     if (isDBE) rightLabel = `DBE / ${paper.session || 'November'} ${paper.year}`;
     else if (paper.sourceName) rightLabel = `${paper.sourceName.split('(')[0].trim().slice(0, 24)} / ${paper.year}`;
 
@@ -348,14 +348,14 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
     <div
       ref={viewerContainerRef}
       id="past-paper-viewer"
-      className="flex flex-col h-[calc(100vh-4rem)] bg-stone-900 text-stone-100 overflow-hidden select-none"
+      className="flex flex-col h-[calc(100vh-4rem)] bg-[#050509] text-zinc-100 overflow-hidden select-none"
     >
       {/* Top Application Bar */}
-      <header className="bg-stone-950 border-b border-stone-800 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0 z-20">
+      <header className="bg-[#0B0D14]/90 backdrop-blur-xl border-b border-white/10 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0 z-20">
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onBack}
-            className="flex items-center gap-1.5 text-stone-300 hover:text-white px-3 py-1.5 rounded-xl hover:bg-stone-800 transition-colors text-xs font-bold uppercase tracking-wider shrink-0 bg-stone-900 border border-stone-800"
+            className="flex items-center gap-1.5 text-zinc-200 hover:text-white px-3 py-1.5 rounded-xl hover:bg-white/10 transition-colors text-xs font-bold uppercase tracking-wider shrink-0 bg-white/[0.06] border border-white/10"
             title="Return to Past Papers Library"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -453,25 +453,25 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
 
       {/* Rights Details Collapsible Notice */}
       {showRightsDetails && (
-        <div className="bg-stone-950 border-b border-stone-800 px-4 py-3.5 text-xs text-stone-300 flex flex-col md:flex-row md:items-center justify-between gap-4 z-20 shadow-lg">
+        <div className="bg-[#0B0D14]/95 backdrop-blur-xl border-b border-white/10 px-4 py-3.5 text-xs text-zinc-300 flex flex-col md:flex-row md:items-center justify-between gap-4 z-20 shadow-lg">
           <div className="space-y-1.5 max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
               <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${getSourceBadgeClass(paper.paperType)}`}>
-                {paper.paperType}
+                {paper.paperType === 'StudyForge Original' ? 'StudyLock Original' : paper.paperType}
               </span>
               <span className="font-semibold text-white flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 Paper Origin Classification & Rights Notice
               </span>
             </div>
-            <p className="text-stone-300 leading-relaxed">
-              <strong className="text-stone-100">Origin / Author:</strong> {paper.sourceName || 'StudyForge Academic Curriculum Division'} •{' '}
-              <strong className="text-stone-100">Copyright Owner:</strong> {paper.copyrightOwner || 'StudyForge'} •{' '}
-              <strong className="text-stone-100">Licence:</strong> {paper.licence || 'Educational Assessment Use'}
+            <p className="text-zinc-300 leading-relaxed">
+              <strong className="text-zinc-100">Origin / Author:</strong> {paper.sourceName || 'StudyLock Academic Curriculum Division'} •{' '}
+              <strong className="text-zinc-100">Copyright Owner:</strong> {paper.copyrightOwner || 'StudyLock'} •{' '}
+              <strong className="text-zinc-100">Licence:</strong> {paper.licence || 'Educational Assessment Use'}
             </p>
             {paper.sourceUrl && (
-              <p className="text-stone-400 text-[11px] leading-relaxed">
-                <strong className="text-stone-300">Archive Transparency:</strong> This paper was discovered or referenced from an educational archive portal (<span className="text-indigo-300">{paper.sourceUrl}</span>). The hosting website is an archive repository, not the author or copyright owner of the paper. StudyForge accurately credits the true authoring institution.
+              <p className="text-zinc-400 text-[11px] leading-relaxed">
+                <strong className="text-zinc-300">Archive Transparency:</strong> This paper was discovered or referenced from an educational archive portal (<span className="text-indigo-300">{paper.sourceUrl}</span>). The hosting website is an archive repository, not the author or copyright owner of the paper. StudyLock accurately credits the true authoring institution.
               </p>
             )}
             {paper.paperType === 'Official Government / DBE' && (
@@ -485,7 +485,7 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
               href={paper.sourceUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-100 rounded-lg font-medium border border-stone-700 shrink-0 self-start md:self-auto"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/[0.06] hover:bg-white/[0.12] text-zinc-100 rounded-xl font-medium border border-white/10 shrink-0 self-start md:self-auto"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               Open Source Portal
@@ -495,7 +495,7 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
       )}
 
       {/* Navigation & Zoom Toolbar */}
-      <div className="bg-stone-900 border-b border-stone-800 px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-xs z-10">
+      <div className="bg-[#090B12]/90 backdrop-blur-xl border-b border-white/10 px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-xs z-10">
         {/* Question Jump Navigation Buttons */}
         <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 max-w-full">
           <span className="text-stone-400 font-semibold uppercase text-[10px] mr-1 hidden sm:inline">
@@ -627,13 +627,13 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
         {/* LEFT / CENTER: Authentic Document Viewer with Vertical Scrolling */}
         <div
           ref={documentScrollRef}
-          className={`flex-1 bg-stone-900/90 overflow-y-auto p-4 sm:p-6 lg:p-8 flex flex-col items-center gap-8 ${
+          className={`flex-1 bg-[#070910] overflow-y-auto p-4 sm:p-6 lg:p-8 flex flex-col items-center gap-8 ${
             viewMode === 'memo' ? 'hidden' : 'block'
           }`}
         >
           {paper.permissionStatus === 'External_Reference' && !paper.redistributionAllowed ? (
             /* External Reference Paper Notice with Strict Source Classification */
-            <div className="max-w-3xl w-full bg-stone-950 border border-amber-600/40 rounded-xl p-6 sm:p-8 text-stone-200 shadow-2xl space-y-6">
+            <div className="max-w-3xl w-full bg-[#0C0F19] border border-amber-500/35 rounded-3xl p-6 sm:p-8 text-zinc-200 shadow-2xl space-y-6">
               <div className="flex items-start gap-4">
                 <div className="p-3 bg-amber-950/80 border border-amber-700 rounded-xl text-amber-400 shrink-0">
                   <ShieldCheck className="w-8 h-8" />
@@ -641,32 +641,32 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
                 <div>
                   <div className="flex flex-wrap items-center gap-2 mb-1">
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${getSourceBadgeClass(paper.paperType)}`}>
-                      {paper.paperType}
+                      {paper.paperType === 'StudyForge Original' ? 'StudyLock Original' : paper.paperType}
                     </span>
-                    <span className="text-xs text-stone-400 font-mono">Reference Examination</span>
+                    <span className="text-xs text-zinc-400 font-mono">Reference Examination</span>
                   </div>
                   <h2 className="text-xl font-bold text-white">
                     {paper.title}
                   </h2>
-                  <p className="text-sm text-stone-400 mt-1">
+                  <p className="text-sm text-zinc-400 mt-1">
                     Source Material Traceability • Non-Redistribution Model
                   </p>
                 </div>
               </div>
 
-              <div className="bg-stone-900/80 rounded-lg p-4 border border-stone-800 space-y-3 text-xs sm:text-sm text-stone-300 leading-relaxed">
+              <div className="bg-white/[0.04] rounded-2xl p-4 border border-white/10 space-y-3 text-xs sm:text-sm text-zinc-300 leading-relaxed">
                 <p>
-                  To respect intellectual property rights and national examination regulations, StudyForge does not re-host, rewrite, or reproduce protected examination PDF documents without authorization.
+                  To respect intellectual property rights and national examination regulations, StudyLock does not re-host, rewrite, or reproduce protected examination PDF documents without authorization.
                 </p>
                 {paper.sourceUrl && (
-                  <div className="p-3 bg-stone-950 rounded-lg border border-stone-800 text-xs text-stone-300 space-y-1">
-                    <div className="font-semibold text-stone-200 flex items-center gap-1.5">
+                  <div className="p-3 bg-black/40 rounded-xl border border-white/10 text-xs text-zinc-300 space-y-1">
+                    <div className="font-semibold text-zinc-200 flex items-center gap-1.5">
                       <Info className="w-3.5 h-3.5 text-indigo-400" />
                       Archive Repository Notice
                     </div>
-                    <p className="text-stone-400 leading-relaxed">
-                      This paper was located on an educational archive portal ({paper.sourceUrl}). 
-                      <strong className="text-stone-300"> Note:</strong> The archive or repository website is a distribution host, not the creator or owner of this paper. StudyForge accurately identifies the original source institution below.
+                    <p className="text-zinc-400 leading-relaxed">
+                      This paper was located on an educational archive portal ({paper.sourceUrl}).{' '}
+                      <strong className="text-zinc-300">Note:</strong> The archive or repository website is a distribution host, not the creator or owner of this paper. StudyLock accurately identifies the original source institution below.
                     </p>
                   </div>
                 )}
@@ -1399,19 +1399,19 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
 
         {/* RIGHT: Synchronized Question Workspace & Per-Question Memo Integration (Requirement #4) */}
         {(viewMode === 'split' || viewMode === 'memo') && (
-          <aside className="w-full md:w-[420px] lg:w-[480px] bg-stone-950 border-t md:border-t-0 md:border-l border-stone-800 flex flex-col shrink-0 overflow-hidden">
+          <aside className="w-full md:w-[420px] lg:w-[480px] bg-[#0B0D14]/95 backdrop-blur-xl border-t md:border-t-0 md:border-l border-white/10 flex flex-col shrink-0 overflow-hidden">
             {/* Header: Question Inspector */}
-            <div className="bg-stone-900/90 border-b border-stone-800 px-4 py-3 flex items-center justify-between shrink-0">
+            <div className="bg-white/[0.03] border-b border-white/10 px-4 py-3 flex items-center justify-between shrink-0">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-indigo-900/70 text-indigo-300 border border-indigo-700">
+                  <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/35">
                     {currentMapping?.displayTitle || `QUESTION ${activeQuestionNumber}`}
                   </span>
-                  <span className="text-xs text-stone-400">
+                  <span className="text-xs text-zinc-400">
                     {currentMapping?.marks || 0} Marks
                   </span>
                 </div>
-                <div className="text-xs font-medium text-stone-300 mt-0.5 truncate max-w-[280px]">
+                <div className="text-xs font-medium text-zinc-300 mt-0.5 truncate max-w-[280px]">
                   {currentMapping?.topic} • {currentMapping?.subtopic}
                 </div>
               </div>
@@ -1425,7 +1425,7 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
                       paper.subjectName || 'Mathematics'
                     )
                   }
-                  className="flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 text-indigo-300 font-medium border border-stone-700 transition-colors"
+                  className="flex items-center gap-1 text-[11px] px-2.5 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 font-semibold border border-indigo-500/30 transition-colors"
                   title="Ask AI Tutor to guide through this exact question"
                 >
                   <Sparkles className="w-3 h-3 text-indigo-400" />
@@ -1438,15 +1438,15 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
             <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs sm:text-sm">
               {/* Question Outline Excerpt */}
               {currentMapping?.questionExcerpt && (
-                <div className="bg-stone-900/60 rounded-lg p-3 border border-stone-800 text-stone-300 space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                <div className="bg-white/[0.04] rounded-2xl p-3.5 border border-white/10 text-zinc-300 space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                     Curriculum Mapping
                   </span>
-                  <p className="text-xs leading-relaxed text-stone-300">
+                  <p className="text-xs leading-relaxed text-zinc-300">
                     {currentMapping.questionExcerpt}
                   </p>
                   {currentMapping.capsTag && (
-                    <span className="inline-block mt-1 text-[10px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-400 border border-stone-700">
+                    <span className="inline-block mt-1 text-[10px] px-2 py-0.5 rounded-md bg-white/[0.06] text-zinc-400 border border-white/10">
                       {currentMapping.capsTag}
                     </span>
                   )}
@@ -1456,11 +1456,11 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
               {/* Learner Working / Scratchpad Area */}
               <div className="space-y-1.5">
                 <div className="flex justify-between items-center text-xs">
-                  <span className="font-semibold text-stone-300 flex items-center gap-1.5">
+                  <span className="font-semibold text-zinc-300 flex items-center gap-1.5">
                     <FileText className="w-3.5 h-3.5 text-indigo-400" />
                     Your Calculations & Scratchpad
                   </span>
-                  <span className="text-[10px] text-stone-500">Auto-saved</span>
+                  <span className="text-[10px] text-zinc-500">Auto-saved</span>
                 </div>
                 <textarea
                   value={learnerScratchpad[activeQuestionNumber] || ''}
@@ -1468,12 +1468,12 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
                     handleScratchpadChange(activeQuestionNumber, e.target.value)
                   }
                   placeholder={`Work out Question ${activeQuestionNumber} here before viewing the memo... e.g. factorise, apply formula, calculate intermediate steps.`}
-                  className="w-full h-28 bg-stone-900 border border-stone-800 rounded-lg p-3 text-xs text-stone-200 placeholder:text-stone-600 focus:outline-none focus:border-indigo-500 font-mono resize-none"
+                  className="w-full h-28 bg-black/40 border border-white/15 rounded-2xl p-3 text-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500 font-mono resize-none"
                 />
               </div>
 
-              {/* MEMO INTEGRATION: PER QUESTION TOGGLE (Requirement #4) */}
-              <div className="pt-2 border-t border-stone-800 space-y-3">
+              {/* MEMO INTEGRATION: PER QUESTION TOGGLE */}
+              <div className="pt-2 border-t border-white/10 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
@@ -1484,20 +1484,20 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
 
                   <button
                     onClick={() => setShowQuestionMemo((prev) => !prev)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 shadow-sm ${
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shadow-sm ${
                       showQuestionMemo
                         ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                        : 'bg-stone-800 hover:bg-stone-700 text-emerald-300 border border-emerald-800/60'
+                        : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30'
                     }`}
                   >
                     <span>{showQuestionMemo ? 'Hide Memo' : 'Show Memo'}</span>
                   </button>
                 </div>
 
-                {/* Question Memo Display with Official Marking Rubric and Ticks */}
+                {/* Question Memo Display */}
                 {showQuestionMemo ? (
-                  <div className="bg-stone-900 rounded-xl p-4 border border-emerald-800/50 space-y-4 animate-in fade-in duration-200">
-                    <div className="text-xs text-stone-400 border-b border-stone-800 pb-2">
+                  <div className="bg-white/[0.03] rounded-2xl p-4 border border-emerald-500/30 space-y-4">
+                    <div className="text-xs text-zinc-400 border-b border-white/10 pb-2">
                       {currentMapping?.memoSummary}
                     </div>
 
@@ -1505,24 +1505,24 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
                       {currentMapping?.memoSteps.map((step, idx) => (
                         <div
                           key={idx}
-                          className="bg-stone-950/80 rounded-lg p-3 border border-stone-800/80 space-y-2"
+                          className="bg-black/40 rounded-xl p-3 border border-white/10 space-y-2"
                         >
                           <div className="flex justify-between items-center">
                             <span className="font-mono font-bold text-emerald-400 text-xs">
                               {step.subQuestion}
                             </span>
-                            <span className="text-[11px] font-bold text-stone-400">
+                            <span className="text-[11px] font-bold text-zinc-400">
                               [{step.marks} Marks]
                             </span>
                           </div>
 
-                          <div className="font-mono text-xs text-stone-200 whitespace-pre-line leading-relaxed bg-stone-900/50 p-2.5 rounded border border-stone-800">
+                          <div className="font-mono text-xs text-zinc-200 whitespace-pre-line leading-relaxed bg-white/[0.03] p-2.5 rounded-lg border border-white/10">
                             {step.stepDetails}
                           </div>
 
                           {/* Marking Criteria Ticks */}
                           <div className="space-y-1 pt-1">
-                            <span className="text-[10px] uppercase font-bold text-stone-400">
+                            <span className="text-[10px] uppercase font-bold text-zinc-400">
                               Mark Allocation Criteria:
                             </span>
                             <ul className="space-y-1">
@@ -1541,30 +1541,30 @@ export const PastPaperViewer: React.FC<PastPaperViewerProps> = ({
                       ))}
                     </div>
 
-                    <div className="text-right text-xs font-bold text-stone-300 pt-2 border-t border-stone-800">
+                    <div className="text-right text-xs font-bold text-zinc-300 pt-2 border-t border-white/10">
                       Total for Question {activeQuestionNumber}: [{currentMapping?.marks} Marks]
                     </div>
                   </div>
                 ) : (
-                  <div className="p-4 bg-stone-900/40 border border-dashed border-stone-800 rounded-xl text-center text-xs text-stone-400 space-y-2">
-                    <BookOpen className="w-5 h-5 mx-auto text-stone-500" />
+                  <div className="p-4 bg-white/[0.02] border border-dashed border-white/15 rounded-2xl text-center text-xs text-zinc-400 space-y-2">
+                    <BookOpen className="w-5 h-5 mx-auto text-zinc-500" />
                     <p>
                       Attempt Question {activeQuestionNumber} on your scratchpad first, then click{' '}
-                      <strong className="text-stone-300">Show Memo</strong> to verify each mark and step.
+                      <strong className="text-zinc-200">Show Memo</strong> to verify each mark and step.
                     </p>
                   </div>
                 )}
               </div>
 
-              {/* Topic Practice Action (Requirement #7: Keeps Topic Practice distinctly accessible) */}
+              {/* Topic Practice Action */}
               {onLaunchTopicPractice && currentMapping?.topic && (
-                <div className="pt-3 border-t border-stone-800">
+                <div className="pt-3 border-t border-white/10">
                   <button
                     onClick={() => onLaunchTopicPractice(currentMapping.topic)}
-                    className="w-full py-2 px-3 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs font-medium border border-stone-800 flex items-center justify-center gap-1.5 transition-colors"
+                    className="w-full py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 text-xs font-semibold border border-white/10 flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <span>Practise More Questions on "{currentMapping.topic}"</span>
-                    <ChevronRight className="w-3.5 h-3.5 text-stone-500" />
+                    <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
                   </button>
                 </div>
               )}

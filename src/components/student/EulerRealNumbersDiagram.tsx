@@ -4,21 +4,22 @@ export const EulerRealNumbersDiagram: React.FC = () => {
   const [activeSet, setActiveSet] = useState<string | null>(null);
 
   return (
-    <div className="my-6 rounded-2xl bg-white border border-stone-200 p-5 shadow-sm">
-      <div className="flex items-center justify-between mb-3">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+    <div className="my-6 rounded-3xl ios-glass p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
           Interactive Real Number Hierarchy (Euler / Venn Diagram)
         </h4>
-        <span className="text-[11px] text-stone-400">Hover over any set to highlight details</span>
+        <span className="text-[11px] text-slate-400 dark:text-zinc-500">
+          Hover over any set to highlight details
+        </span>
       </div>
 
-      <div className="w-full overflow-x-auto flex justify-center py-2">
+      <div className="w-full overflow-x-auto flex justify-center py-3 rounded-2xl bg-white/95 dark:bg-slate-950/75 border border-slate-200/70 dark:border-white/10">
         <svg
           viewBox="0 0 740 440"
           className="w-full max-w-2xl h-auto select-none"
           style={{ minWidth: '460px' }}
         >
-          {/* Background definitions & drop shadows */}
           <defs>
             <filter id="softShadow" x="-5%" y="-5%" width="110%" height="110%">
               <feDropShadow dx="0" dy="2" stdDeviation="3" floodOpacity="0.08" />
@@ -32,7 +33,7 @@ export const EulerRealNumbersDiagram: React.FC = () => {
             width="720"
             height="420"
             rx="24"
-            fill="#F0F7FF"
+            fill="#EFF6FF"
             stroke={activeSet === 'real' ? '#2563EB' : '#93C5FD'}
             strokeWidth={activeSet === 'real' ? 3 : 2}
             className="transition-all cursor-pointer"
@@ -52,7 +53,7 @@ export const EulerRealNumbersDiagram: React.FC = () => {
           <text
             x="36"
             y="62"
-            fill="#60A5FA"
+            fill="#3B82F6"
             fontSize="11"
             fontWeight="600"
             fontFamily="system-ui, sans-serif"
@@ -60,7 +61,7 @@ export const EulerRealNumbersDiagram: React.FC = () => {
             All rational and irrational numbers on the continuous number line
           </text>
 
-          {/* 2. RATIONAL NUMBERS (Left nested hierarchy) */}
+          {/* 2. RATIONAL NUMBERS */}
           <rect
             x="30"
             y="80"
@@ -91,10 +92,10 @@ export const EulerRealNumbersDiagram: React.FC = () => {
             fontSize="11"
             fontFamily="system-ui, sans-serif"
           >
-            Fractions a/b (b ≠ 0): e.g. 1/2, -3/4, 0.75, 0.̇3
+            Fractions a/b (b ≠ 0): e.g. 1/2, -3/4, 0.75, 0.3̇
           </text>
 
-          {/* 3. INTEGERS (Nested in Rational) */}
+          {/* 3. INTEGERS */}
           <rect
             x="50"
             y="140"
@@ -128,7 +129,7 @@ export const EulerRealNumbersDiagram: React.FC = () => {
             Positive and negative whole values: ..., -3, -2, -1
           </text>
 
-          {/* 4. WHOLE NUMBERS (Nested in Integers) */}
+          {/* 4. WHOLE NUMBERS */}
           <rect
             x="70"
             y="200"
@@ -162,7 +163,7 @@ export const EulerRealNumbersDiagram: React.FC = () => {
             Includes zero: 0, 1, 2, 3, 4, ...
           </text>
 
-          {/* 5. NATURAL NUMBERS (Innermost) */}
+          {/* 5. NATURAL NUMBERS */}
           <rect
             x="90"
             y="256"
@@ -206,7 +207,7 @@ export const EulerRealNumbersDiagram: React.FC = () => {
             Strictly positive integers greater than zero
           </text>
 
-          {/* 6. IRRATIONAL NUMBERS (Right side, disjoint from Rational) */}
+          {/* 6. IRRATIONAL NUMBERS */}
           <rect
             x="510"
             y="80"
@@ -278,7 +279,7 @@ export const EulerRealNumbersDiagram: React.FC = () => {
       </div>
 
       {/* Dynamic Set Summary Bar */}
-      <div className="mt-3 pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between text-xs text-stone-600 gap-2">
+      <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-white/10 flex flex-wrap items-center justify-between text-xs text-slate-600 dark:text-zinc-300 gap-2">
         <div className="flex items-center gap-4 flex-wrap">
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-yellow-400" />
@@ -301,7 +302,7 @@ export const EulerRealNumbersDiagram: React.FC = () => {
             <strong>ℚ'</strong> Irrational (π, √2)
           </span>
         </div>
-        <span className="font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+        <span className="font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-500/15 px-2.5 py-0.5 rounded-lg border border-indigo-500/25">
           ℕ ⊂ ℕ₀ ⊂ ℤ ⊂ ℚ ⊂ ℝ
         </span>
       </div>

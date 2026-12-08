@@ -53,6 +53,8 @@ export interface UserProfile {
   studyStreakDays?: number;
   totalStudyMinutes: number;
   points: number;
+  providerId?: string;
+  emailVerified?: boolean;
   createdAt: string;
 }
 

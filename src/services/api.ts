@@ -1,4 +1,5 @@
-// Client-side API service to communicate with backend Express server endpoints
+// Client-side API service to communicate with authenticated backend Express endpoints
+import { auth } from '../firebase';
 
 export interface TutorResponse {
   reply: string;
@@ -22,12 +23,49 @@ export interface MarkingResponse {
   error?: string;
 }
 
+export interface ApiAuthSession {
+  authenticated: boolean;
+  uid: string;
+  email: string | null;
+  emailVerified: boolean;
+  name: string | null;
+  picture: string | null;
+  providerId: string;
+  projectId: string | null;
+  issuedAt: string;
+  expiresAt: string;
+}
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  const currentUser = auth.currentUser;
+  if (currentUser) {
+    const token = await currentUser.getIdToken();
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
 export async function checkServerHealth() {
   try {
     const res = await fetch('/api/health');
     return await res.json();
   } catch (error) {
     return { status: 'offline', error };
+  }
+}
+
+export async function verifyApiAuthSession(): Promise<ApiAuthSession | null> {
+  try {
+    if (!auth.currentUser) return null;
+    const headers = await getAuthHeaders();
+    const res = await fetch('/api/auth/me', { headers });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
   }
 }
 
@@ -39,18 +77,33 @@ export async function askAITutor(params: {
   mode?: string;
 }): Promise<TutorResponse> {
   try {
+    if (!auth.currentUser) {
+      return {
+        reply: 'Please sign in or register an account to access the StudyLock AI Tutor.',
+        isAiGenerated: false,
+        error: 'Authentication required',
+      };
+    }
+    const headers = await getAuthHeaders();
     const res = await fetch('/api/gemini/tutor', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(params),
     });
+    if (res.status === 401) {
+      return {
+        reply: 'Your session needs authentication. Please sign in to continue using the StudyLock AI Tutor.',
+        isAiGenerated: false,
+        error: 'Unauthorized',
+      };
+    }
     if (!res.ok) {
       throw new Error(`Server responded with ${res.status}`);
     }
     return await res.json();
   } catch (err: any) {
     return {
-      reply: 'Unable to reach the StudyForge AI Tutor service. Please check your connection.',
+      reply: 'Unable to reach the StudyLock AI Tutor service. Please check your connection.',
       isAiGenerated: false,
       error: err.message,
     };
@@ -65,13 +118,22 @@ export async function generateAIQuestions(params: {
   difficulty?: string;
 }): Promise<QuestionGenResponse> {
   try {
+    if (!auth.currentUser) {
+      return {
+        questions: [],
+        isAiGenerated: false,
+        error: 'Please sign in to generate AI practice questions.',
+      };
+    }
+    const headers = await getAuthHeaders();
     const res = await fetch('/api/gemini/generate-questions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(params),
     });
     if (!res.ok) {
-      throw new Error(`Server responded with ${res.status}`);
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.error || `Server responded with ${res.status}`);
     }
     return await res.json();
   } catch (err: any) {
@@ -111,9 +173,21 @@ export async function markAnswerWithAI(params: {
   grade?: number;
 }): Promise<MarkingResponse> {
   try {
+    if (!auth.currentUser) {
+      return {
+        awardedMarks: 0,
+        totalMarks: params.totalMarks || 5,
+        feedback: 'Please sign in to use AI answer marking.',
+        strengths: [],
+        improvements: [],
+        isAiGenerated: false,
+        error: 'Authentication required',
+      };
+    }
+    const headers = await getAuthHeaders();
     const res = await fetch('/api/gemini/mark-answer', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(params),
     });
     if (!res.ok) {

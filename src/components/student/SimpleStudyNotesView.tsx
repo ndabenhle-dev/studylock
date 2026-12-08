@@ -23,6 +23,8 @@ import {
 import { getSubjectUnitsForGrade } from '../../data/atpCurriculumData';
 import { EulerRealNumbersDiagram } from './EulerRealNumbersDiagram';
 import { MidpointTheoremDiagram } from './MidpointTheoremDiagram';
+import { GlassyIcon } from '../common/GlassyIcon';
+import { IOS_SPRING } from '../common/MotionPrimitives';
 
 interface SimpleStudyNotesViewProps {
   onNavigate: (view: string) => void;
@@ -33,7 +35,6 @@ interface SimpleStudyNotesViewProps {
   initialSubtopicId?: string;
 }
 
-// Target keywords for subtle scholarly highlighting in study notes
 const KEYWORDS_TO_HIGHLIGHT = [
   'midpoint theorem',
   'mid-point theorem',
@@ -95,7 +96,6 @@ const KEYWORDS_TO_HIGHLIGHT = [
   'rate of change',
 ];
 
-// Highlight component for paragraphs with optimized typography and line height
 const HighlightedParagraph: React.FC<{ text: string }> = ({ text }) => {
   const regex = useMemo(() => {
     const escaped = KEYWORDS_TO_HIGHLIGHT.map((k) =>
@@ -107,7 +107,7 @@ const HighlightedParagraph: React.FC<{ text: string }> = ({ text }) => {
   const parts = text.split(regex);
 
   return (
-    <p className="text-stone-700 text-sm sm:text-base leading-relaxed sm:leading-7 mb-4 last:mb-0">
+    <p className="text-stone-700 dark:text-zinc-300 text-sm sm:text-base leading-relaxed sm:leading-7 mb-4 last:mb-0">
       {parts.map((part, i) => {
         const isMatch = KEYWORDS_TO_HIGHLIGHT.some(
           (k) => k.toLowerCase() === part.toLowerCase()
@@ -116,7 +116,7 @@ const HighlightedParagraph: React.FC<{ text: string }> = ({ text }) => {
           return (
             <mark
               key={i}
-              className="bg-amber-100/90 text-stone-900 font-semibold px-1.5 py-0.5 rounded border border-amber-200/50 shadow-2xs"
+              className="bg-amber-100/90 dark:bg-amber-400/20 text-stone-900 dark:text-amber-200 font-semibold px-1.5 py-0.5 rounded-md border border-amber-200/60 dark:border-amber-400/30"
             >
               {part}
             </mark>
@@ -128,8 +128,6 @@ const HighlightedParagraph: React.FC<{ text: string }> = ({ text }) => {
   );
 };
 
-// Specialized Callout Card Component
-// Important = Amber accents, Note = Blue accents, Definition = Green accents
 interface NoteCalloutCardProps {
   type: 'important' | 'note' | 'definition';
   title?: string;
@@ -137,57 +135,52 @@ interface NoteCalloutCardProps {
 }
 
 const NoteCalloutCard: React.FC<NoteCalloutCardProps> = ({ type, title, content }) => {
-  if (type === 'important') {
-    return (
-      <div className="rounded-2xl border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50/70 p-5 sm:p-6 mb-6 shadow-xs">
-        <div className="flex items-center justify-between gap-3 mb-2.5">
-          <div className="flex items-center gap-2 font-black text-amber-900 text-xs sm:text-sm uppercase tracking-wider">
-            <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600 shrink-0" />
-            <span>{title || 'Important Notice'}</span>
-          </div>
-          <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
-            Important
-          </span>
-        </div>
-        <p className="text-stone-800 text-sm sm:text-base leading-relaxed sm:leading-7 font-normal">
-          {content}
-        </p>
-      </div>
-    );
-  }
+  const config =
+    type === 'important'
+      ? {
+          tone: 'amber' as const,
+          icon: AlertTriangle,
+          defaultTitle: 'Important Notice',
+          badge: 'Important',
+          surface:
+            'border-amber-200 dark:border-amber-400/25 bg-amber-50/75 dark:bg-amber-500/[0.08]',
+          heading: 'text-amber-900 dark:text-amber-200',
+          tag: 'bg-amber-100 dark:bg-amber-400/20 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-400/30',
+        }
+      : type === 'definition'
+      ? {
+          tone: 'emerald' as const,
+          icon: BookOpen,
+          defaultTitle: 'Key Definition',
+          badge: 'Definition',
+          surface:
+            'border-emerald-200 dark:border-emerald-400/25 bg-emerald-50/75 dark:bg-emerald-500/[0.08]',
+          heading: 'text-emerald-900 dark:text-emerald-200',
+          tag: 'bg-emerald-100 dark:bg-emerald-400/20 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-400/30',
+        }
+      : {
+          tone: 'blue' as const,
+          icon: Info,
+          defaultTitle: 'Curriculum Note',
+          badge: 'Note',
+          surface:
+            'border-blue-200 dark:border-cyan-400/25 bg-blue-50/75 dark:bg-cyan-500/[0.08]',
+          heading: 'text-blue-900 dark:text-cyan-200',
+          tag: 'bg-blue-100 dark:bg-cyan-400/20 text-blue-800 dark:text-cyan-200 border-blue-200 dark:border-cyan-400/30',
+        };
 
-  if (type === 'definition') {
-    return (
-      <div className="rounded-2xl border border-emerald-200 border-l-4 border-l-emerald-500 bg-emerald-50/70 p-5 sm:p-6 mb-6 shadow-xs">
-        <div className="flex items-center justify-between gap-3 mb-2.5">
-          <div className="flex items-center gap-2 font-black text-emerald-900 text-xs sm:text-sm uppercase tracking-wider">
-            <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600 shrink-0" />
-            <span>{title || 'Key Definition'}</span>
-          </div>
-          <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
-            Definition
-          </span>
-        </div>
-        <p className="text-stone-800 text-sm sm:text-base leading-relaxed sm:leading-7 font-normal">
-          {content}
-        </p>
-      </div>
-    );
-  }
-
-  // Default: 'note' -> Blue accents
   return (
-    <div className="rounded-2xl border border-blue-200 border-l-4 border-l-blue-500 bg-blue-50/70 p-5 sm:p-6 mb-6 shadow-xs">
+    <div className={`ios-glass rounded-2xl border p-5 sm:p-6 mb-6 ${config.surface}`}>
       <div className="flex items-center justify-between gap-3 mb-2.5">
-        <div className="flex items-center gap-2 font-black text-blue-900 text-xs sm:text-sm uppercase tracking-wider">
-          <Info className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 shrink-0" />
-          <span>{title || 'Curriculum Note'}</span>
+        <div className={`flex items-center gap-2.5 font-black text-xs sm:text-sm uppercase tracking-wider ${config.heading}`}>
+          <GlassyIcon icon={config.icon} tone={config.tone} size="sm" />
+          <span>{title || config.defaultTitle}</span>
         </div>
-        <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200 shrink-0">
-          Note
+        <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-lg border shrink-0 ${config.tag}`}>
+          {config.badge}
         </span>
       </div>
-      <p className="text-stone-800 text-sm sm:text-base leading-relaxed sm:leading-7 font-normal">
+      <p className="text-stone-800 dark:text-zinc-200 text-sm sm:text-base leading-relaxed sm:leading-7 font-normal">
         {content}
       </p>
     </div>
@@ -198,9 +191,6 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
   onNavigate,
   onTakeQuiz,
   onAskAI,
-  initialPaper = 1,
-  initialTopicId,
-  initialSubtopicId,
 }) => {
   const {
     selectedGrade,
@@ -210,9 +200,7 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
     setSelectedTopicId,
     selectedSubtopicId,
     setSelectedSubtopicId,
-    selectedPaperNumber,
     setSelectedPaperNumber,
-    notesDrawerLevel,
     setNotesDrawerLevel,
     isNotesDrawerCollapsed,
     setIsNotesDrawerCollapsed,
@@ -221,12 +209,6 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
   const [rated, setRated] = useState(false);
   const [shared, setShared] = useState(false);
 
-  // Active Subject Units metadata for active grade
-  const currentSubjectData = useMemo(() => {
-    return getSubjectUnitsForGrade(selectedSubjectId, selectedGrade);
-  }, [selectedSubjectId, selectedGrade]);
-
-  // Synchronize topic and subtopic when switching subjects, and reset scroll to top
   useEffect(() => {
     const subjectData = getSubjectUnitsForGrade(selectedSubjectId, selectedGrade);
     const firstPaper = subjectData.units.paper1;
@@ -239,7 +221,6 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
       }
     }
 
-    // Reset scroll position
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     const mainEl = document.querySelector('main');
     if (mainEl) {
@@ -247,7 +228,6 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
     }
   }, [selectedSubjectId, selectedGrade]);
 
-  // When subtopic changes, scroll smoothly to top
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     const mainEl = document.querySelector('main');
@@ -256,14 +236,12 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
     }
   }, [selectedSubtopicId]);
 
-  // Active Subtopic Content with grade awareness
   const noteContent: RichSubtopicContent = useMemo(() => {
     const topicId = selectedTopicId || 'alg_exp';
     const subtopicId = selectedSubtopicId || 'real_rational_irrational';
     return getSubtopicContent(selectedSubjectId, topicId, subtopicId, selectedGrade);
   }, [selectedSubjectId, selectedTopicId, selectedSubtopicId, selectedGrade]);
 
-  // Handle CTA: Take Quiz
   const handleTakeQuizAction = () => {
     const quizTopic = noteContent?.quizTopicName || 'Core Topic Quiz';
     if (onTakeQuiz) {
@@ -273,7 +251,6 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
     }
   };
 
-  // Handle CTA: + Ask AI
   const handleAskAIAction = () => {
     const prompt = `I am studying "${noteContent.subtopicTitle}" in Grade ${selectedGrade} CAPS ${noteContent.subjectName} (${noteContent.topicTitle}). Can you explain the core exam concepts, common traps, and provide a practice problem with step-by-step solution?`;
     if (onAskAI) {
@@ -285,53 +262,49 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
 
   return (
     <div className="flex-1 w-full max-w-5xl mx-auto space-y-6">
-      {/* ------------------------------------------------------------- */}
-      {/* TOP HEADER: Breadcrumbs, Grade Switcher, & Action Bar         */}
-      {/* ------------------------------------------------------------- */}
-      <div className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        {/* Left: Collapsed Pill OR Breadcrumbs & Title */}
+      {/* TOP HEADER */}
+      <div className="ios-glass rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-2.5">
           <div className="flex items-center gap-2 flex-wrap">
             {isNotesDrawerCollapsed ? (
               <button
                 onClick={() => setIsNotesDrawerCollapsed(false)}
-                className="inline-flex items-center gap-2 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 rounded-full px-4 py-1.5 text-xs font-bold transition-all group"
+                className="inline-flex items-center gap-2 bg-stone-100 dark:bg-white/[0.06] hover:bg-stone-200 dark:hover:bg-white/[0.12] text-stone-800 dark:text-white border border-stone-200 dark:border-white/15 rounded-xl px-4 py-1.5 text-xs font-bold transition-all group"
                 title="Click to open topics drawer"
               >
                 <span>{noteContent.subtopicTitle}</span>
-                <ChevronRight className="w-3.5 h-3.5 text-indigo-600 group-hover:translate-x-0.5 transition-transform" />
+                <ChevronRight className="w-3.5 h-3.5 text-indigo-600 dark:text-cyan-400 group-hover:translate-x-0.5 transition-transform" />
               </button>
             ) : (
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-stone-500 uppercase tracking-wider flex-wrap">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-stone-500 dark:text-zinc-400 uppercase tracking-wider flex-wrap">
                 <button
                   onClick={() => setNotesDrawerLevel('subjects')}
-                  className="hover:text-indigo-600 transition-colors flex items-center gap-1"
+                  className="hover:text-indigo-600 dark:hover:text-cyan-400 transition-colors flex items-center gap-1"
                 >
                   <span>{noteContent.subjectName}</span>
                 </button>
-                <span className="text-stone-300">›</span>
+                <span className="text-stone-300 dark:text-zinc-600">›</span>
                 <span>Paper {noteContent.paperNumber}</span>
-                <span className="text-stone-300">›</span>
-                <span className="text-stone-800">{noteContent.topicTitle}</span>
+                <span className="text-stone-300 dark:text-zinc-600">›</span>
+                <span className="text-stone-800 dark:text-zinc-200">{noteContent.topicTitle}</span>
               </div>
             )}
           </div>
 
-          <h1 className="text-xl sm:text-2xl font-black text-stone-900 tracking-tight">
+          <h1 className="font-display text-xl sm:text-2xl font-black text-stone-900 dark:text-white tracking-tight">
             {noteContent.subtopicTitle}
           </h1>
 
-          <div className="flex items-center gap-3 text-xs text-stone-500 pt-0.5 flex-wrap">
-            {/* Grade Switcher in Header */}
-            <div className="flex items-center bg-stone-100 p-0.5 rounded-lg border border-stone-200">
+          <div className="flex items-center gap-3 text-xs text-stone-500 dark:text-zinc-400 pt-0.5 flex-wrap">
+            <div className="flex items-center bg-stone-100 dark:bg-white/[0.06] p-1 rounded-xl border border-stone-200 dark:border-white/10">
               {([10, 11, 12] as GradeLevel[]).map((g) => (
                 <button
                   key={g}
                   onClick={() => setSelectedGrade(g)}
-                  className={`px-2.5 py-0.5 text-xs font-bold rounded-md transition-all ${
+                  className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${
                     selectedGrade === g
-                      ? 'bg-white text-indigo-700 shadow-2xs font-extrabold'
-                      : 'text-stone-500 hover:text-stone-800'
+                      ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-2xs font-extrabold'
+                      : 'text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-white'
                   }`}
                 >
                   Grade {g}
@@ -339,44 +312,40 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
               ))}
             </div>
 
-            <span className="flex items-center gap-1.5 font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+            <span className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-400/30 px-2.5 py-0.5 rounded-lg">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>CAPS ATP Aligned</span>
             </span>
 
-            <span className="flex items-center gap-1.5 font-medium text-stone-500">
-              <Clock className="w-3.5 h-3.5 text-stone-400" />
+            <span className="flex items-center gap-1.5 font-medium text-stone-500 dark:text-zinc-400">
+              <Clock className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-500" />
               <span>12 min read</span>
             </span>
           </div>
         </div>
 
-        {/* Right: Primary CTAs ([ Take Quiz ] and [ + Ask AI ]) */}
         <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-center">
-          {/* Take Quiz Primary CTA */}
           <button
             onClick={handleTakeQuizAction}
-            className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs uppercase tracking-wider shadow-xs flex items-center gap-2 transition-transform active:scale-95"
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-xs uppercase tracking-wider shadow-[0_10px_24px_-6px_rgba(99,102,241,0.65)] flex items-center gap-2 transition-transform active:scale-95"
           >
             <Award className="w-4 h-4" />
             <span>Take Quiz</span>
           </button>
 
-          {/* + Ask AI CTA */}
           <button
             onClick={handleAskAIAction}
-            className="px-3.5 py-2.5 rounded-xl bg-stone-50 hover:bg-stone-100 border border-stone-200 text-indigo-700 font-bold text-xs transition-colors flex items-center gap-1.5 shadow-xs"
+            className="px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-white/[0.06] hover:bg-stone-100 dark:hover:bg-white/[0.12] border border-stone-200 dark:border-white/15 text-indigo-700 dark:text-cyan-300 font-bold text-xs transition-colors flex items-center gap-1.5"
           >
-            <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+            <Sparkles className="w-3.5 h-3.5 text-indigo-600 dark:text-cyan-400" />
             <span>+ Ask AI</span>
           </button>
 
-          {/* Rating & Share icons */}
-          <div className="flex items-center gap-1 pl-2 border-l border-stone-200">
+          <div className="flex items-center gap-1 pl-2 border-l border-stone-200 dark:border-white/10">
             <button
               onClick={() => setRated((prev) => !prev)}
-              className={`p-2 rounded-lg hover:bg-stone-100 transition-colors ${
-                rated ? 'text-amber-500' : 'text-stone-400 hover:text-stone-700'
+              className={`p-2 rounded-xl hover:bg-stone-100 dark:hover:bg-white/[0.08] transition-colors ${
+                rated ? 'text-amber-400' : 'text-stone-400 dark:text-zinc-500 hover:text-stone-700 dark:hover:text-white'
               }`}
               title="Bookmark note"
             >
@@ -387,13 +356,13 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
                 setShared(true);
                 setTimeout(() => setShared(false), 2000);
               }}
-              className={`p-2 rounded-lg hover:bg-stone-100 transition-colors ${
-                shared ? 'text-emerald-600' : 'text-stone-400 hover:text-stone-700'
+              className={`p-2 rounded-xl hover:bg-stone-100 dark:hover:bg-white/[0.08] transition-colors ${
+                shared ? 'text-emerald-400' : 'text-stone-400 dark:text-zinc-500 hover:text-stone-700 dark:hover:text-white'
               }`}
               title="Share note"
             >
               {shared ? (
-                <Check className="w-4 h-4 text-emerald-600" />
+                <Check className="w-4 h-4 text-emerald-400" />
               ) : (
                 <Share2 className="w-4 h-4" />
               )}
@@ -402,74 +371,61 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
         </div>
       </div>
 
-      {/* ------------------------------------------------------------- */}
-      {/* QUICK IN-PAGE NAVIGATION STRIP                                */}
-      {/* ------------------------------------------------------------- */}
+      {/* QUICK IN-PAGE NAVIGATION STRIP */}
       {noteContent.sections && noteContent.sections.length > 1 && (
-        <div className="bg-white border border-stone-200 rounded-xl px-4 py-3 flex items-center gap-2 overflow-x-auto text-xs font-bold text-stone-600 select-none shadow-xs">
-          <span className="text-[10px] font-black uppercase tracking-wider text-stone-400 shrink-0">
+        <div className="ios-glass rounded-2xl px-4 py-3 flex items-center gap-2 overflow-x-auto text-xs font-bold text-stone-600 dark:text-zinc-300 select-none">
+          <span className="text-[10px] font-black uppercase tracking-wider text-stone-400 dark:text-zinc-500 shrink-0">
             Sections:
           </span>
           {noteContent.sections.map((sec, idx) => (
             <a
               key={sec.id}
               href={`#${sec.id}`}
-              className="px-3 py-1.5 rounded-lg bg-stone-50 hover:bg-stone-100 text-stone-700 hover:text-stone-900 border border-stone-200 shrink-0 transition-colors"
+              className="px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-white/[0.05] hover:bg-stone-100 dark:hover:bg-white/[0.1] text-stone-700 dark:text-zinc-200 hover:text-stone-900 dark:hover:text-white border border-stone-200 dark:border-white/10 shrink-0 transition-colors"
             >
               {idx + 1}. {sec.heading.split(':')[0]}
             </a>
           ))}
           <a
             href="#key-points"
-            className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 shrink-0 transition-colors font-extrabold"
+            className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-400/30 shrink-0 transition-colors font-extrabold"
           >
             Key Points
           </a>
         </div>
       )}
 
-      {/* ------------------------------------------------------------- */}
-      {/* MAIN NOTE CONTENT CARD                                        */}
-      {/* ------------------------------------------------------------- */}
+      {/* MAIN NOTE CONTENT CARD */}
       <motion.article
         key={`note-card-${selectedSubjectId}-${selectedGrade}-${noteContent.subtopicId}`}
-        initial={{ opacity: 0, y: 8 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2, ease: 'easeOut' }}
-        className="bg-white rounded-3xl border border-stone-200 p-6 sm:p-8 lg:p-10 shadow-xs text-stone-800"
+        transition={IOS_SPRING}
+        className="ios-glass rounded-3xl p-6 sm:p-8 lg:p-10 text-stone-800 dark:text-zinc-200"
       >
-        {/* Main Note Title & CAPS Accent Underline */}
+        {/* Main Note Title */}
         <div className="mb-8">
           <div className="flex items-center gap-2 mb-2.5">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-400/30">
               Grade {selectedGrade} • {noteContent.subjectName}
             </span>
-            <span className="text-[11px] font-semibold text-stone-400">
+            <span className="text-[11px] font-semibold text-stone-400 dark:text-zinc-500">
               Paper {noteContent.paperNumber}
             </span>
           </div>
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-stone-900 tracking-tight leading-tight mb-3">
+          <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl font-black text-stone-900 dark:text-white tracking-tight leading-tight mb-3">
             {noteContent.subtopicTitle}
           </h1>
-          <div className="h-1 bg-indigo-600 w-24 sm:w-32 rounded-full" />
+          <div className="h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-400 w-24 sm:w-36 rounded-full" />
         </div>
 
-        {/* Intro Callout Container (Note Box with Blue Accents) */}
+        {/* Intro Callout */}
         {noteContent.introCallout && (
-          <div className="rounded-2xl border border-blue-200 border-l-4 border-l-blue-500 bg-blue-50/70 p-5 sm:p-6 mb-8 shadow-xs">
-            <div className="flex items-center justify-between gap-3 mb-2.5">
-              <div className="flex items-center gap-2 font-black text-blue-900 text-xs sm:text-sm uppercase tracking-wider">
-                <Info className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600 shrink-0" />
-                <span>{noteContent.introCallout.title || 'Curriculum Overview'}</span>
-              </div>
-              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200 shrink-0">
-                Note
-              </span>
-            </div>
-            <p className="text-stone-800 text-sm sm:text-base leading-relaxed sm:leading-7 font-normal">
-              {noteContent.introCallout.content}
-            </p>
-          </div>
+          <NoteCalloutCard
+            type="note"
+            title={noteContent.introCallout.title || 'Curriculum Overview'}
+            content={noteContent.introCallout.content}
+          />
         )}
 
         {/* Content Sections */}
@@ -477,34 +433,31 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
           {noteContent.sections.map((section) => (
             <section key={section.id} id={section.id} className="scroll-mt-24">
               <div className="mb-4">
-                <h2 className="text-xl sm:text-2xl font-black text-stone-900 tracking-tight inline-block pb-1.5 border-b-2 border-indigo-600">
+                <h2 className="font-display text-xl sm:text-2xl font-black text-stone-900 dark:text-white tracking-tight inline-block pb-1.5 border-b-2 border-indigo-500">
                   {section.heading}
                 </h2>
               </div>
 
-              {/* Paragraphs with Optimized Typography, Line Height & Margins */}
               <div className="mb-6">
                 {section.paragraphs.map((p, idx) => (
                   <HighlightedParagraph key={idx} text={p} />
                 ))}
               </div>
 
-              {/* Diagram Blocks (Interactive SVG Diagrams) */}
               {section.diagramType === 'euler_real_numbers' && (
-                <div className="mb-6 border border-stone-200 rounded-2xl bg-stone-50/50 p-5 sm:p-6 shadow-xs">
+                <div className="mb-6 border border-stone-200 dark:border-white/10 rounded-2xl bg-stone-50/70 dark:bg-black/40 p-5 sm:p-6">
                   <EulerRealNumbersDiagram />
                 </div>
               )}
 
               {section.diagramType === 'midpoint_theorem_triangle' && (
-                <div className="mb-6 border border-stone-200 rounded-2xl bg-stone-50/50 p-5 sm:p-6 shadow-xs">
+                <div className="mb-6 border border-stone-200 dark:border-white/10 rounded-2xl bg-stone-50/70 dark:bg-black/40 p-5 sm:p-6">
                   <MidpointTheoremDiagram />
                 </div>
               )}
 
-              {/* Math Blocks */}
               {section.mathBlocks && section.mathBlocks.length > 0 && (
-                <div className="bg-stone-900 text-indigo-300 border border-stone-800 p-5 rounded-2xl font-mono text-xs sm:text-sm leading-relaxed space-y-2 mb-6 shadow-xs overflow-x-auto">
+                <div className="bg-stone-950 dark:bg-black/70 text-cyan-300 border border-stone-800 dark:border-white/15 p-5 rounded-2xl font-mono text-xs sm:text-sm leading-relaxed space-y-2 mb-6 overflow-x-auto">
                   {section.mathBlocks.map((block, idx) => (
                     <div key={idx} className="tracking-wide">
                       {block}
@@ -513,8 +466,6 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
                 </div>
               )}
 
-              {/* Callout Containers Styled with Purposeful Accents */}
-              {/* Important = Amber accents, Note = Blue accents, Definition = Green accents */}
               {section.callouts?.map((callout, idx) => (
                 <NoteCalloutCard
                   key={idx}
@@ -524,47 +475,45 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
                 />
               ))}
 
-              {/* Worked Examples: Step-by-Step Containers */}
               {section.workedExamples?.map((example, eIdx) => (
                 <div
                   key={eIdx}
-                  className="rounded-2xl border border-stone-200 bg-stone-50/70 p-5 sm:p-6 space-y-4 mb-6 shadow-xs"
+                  className="rounded-2xl border border-stone-200 dark:border-white/10 bg-stone-50/70 dark:bg-white/[0.03] p-5 sm:p-6 space-y-4 mb-6"
                 >
-                  <div className="flex items-center justify-between border-b border-stone-200 pb-3">
-                    <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-stone-800">
+                  <div className="flex items-center justify-between border-b border-stone-200 dark:border-white/10 pb-3">
+                    <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-stone-800 dark:text-white">
                       {example.title}
                     </span>
-                    <span className="text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-0.5 rounded-full">
+                    <span className="text-[10px] font-bold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-400/30 px-2.5 py-0.5 rounded-lg">
                       CAPS Worked Example
                     </span>
                   </div>
 
-                  <div className="bg-white p-4 rounded-xl border border-stone-200 text-xs sm:text-sm text-stone-800 shadow-2xs">
-                    <span className="text-stone-500 uppercase tracking-wider text-[10px] font-bold block mb-1.5">
+                  <div className="bg-white dark:bg-black/50 p-4 rounded-xl border border-stone-200 dark:border-white/10 text-xs sm:text-sm text-stone-800 dark:text-zinc-200">
+                    <span className="text-stone-500 dark:text-zinc-400 uppercase tracking-wider text-[10px] font-bold block mb-1.5">
                       Problem Statement:
                     </span>
-                    <p className="font-semibold text-stone-900 leading-relaxed">
+                    <p className="font-semibold text-stone-900 dark:text-white leading-relaxed">
                       {example.problem}
                     </p>
                   </div>
 
-                  {/* Step-by-Step Breakdown */}
                   <div className="space-y-3 pt-1">
                     {example.steps.map((step) => (
                       <div
                         key={step.stepNumber}
-                        className="bg-white p-4 rounded-xl border border-stone-200 text-xs sm:text-sm space-y-2 shadow-2xs"
+                        className="bg-white dark:bg-white/[0.04] p-4 rounded-xl border border-stone-200 dark:border-white/10 text-xs sm:text-sm space-y-2"
                       >
                         <div className="flex items-center gap-2.5">
-                          <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-indigo-600 text-white font-black text-[10px] sm:text-xs flex items-center justify-center shrink-0">
+                          <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white font-black text-xs flex items-center justify-center shrink-0">
                             {step.stepNumber}
                           </span>
-                          <span className="font-bold text-stone-800 leading-snug">
+                          <span className="font-bold text-stone-800 dark:text-zinc-100 leading-snug">
                             {step.explanation}
                           </span>
                         </div>
                         {step.mathExpression && (
-                          <div className="font-mono text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50/70 px-3.5 py-2 rounded-lg border border-indigo-100 mt-2">
+                          <div className="font-mono text-xs sm:text-sm font-bold text-indigo-700 dark:text-cyan-300 bg-indigo-50/70 dark:bg-indigo-500/15 px-3.5 py-2 rounded-lg border border-indigo-100 dark:border-indigo-400/25 mt-2">
                             {step.mathExpression}
                           </div>
                         )}
@@ -573,8 +522,8 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
                   </div>
 
                   {example.conclusion && (
-                    <div className="pt-2.5 border-t border-stone-200 text-xs sm:text-sm font-bold text-emerald-700 flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <div className="pt-2.5 border-t border-stone-200 dark:border-white/10 text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>{example.conclusion}</span>
                     </div>
                   )}
@@ -584,32 +533,27 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
           ))}
         </div>
 
-        {/* ------------------------------------------------------------- */}
-        {/* KEY POINTS BOX: Summary Bullet List + Trailing [ Take Quiz ]  */}
-        {/* ------------------------------------------------------------- */}
+        {/* KEY POINTS BOX */}
         <div
           id="key-points"
-          className="rounded-3xl border border-emerald-200 border-l-4 border-l-emerald-500 bg-emerald-50/70 p-6 sm:p-8 shadow-xs space-y-5 scroll-mt-24 mt-10 mb-8 text-emerald-950"
+          className="ios-glass rounded-3xl border border-emerald-200 dark:border-emerald-400/25 bg-emerald-50/70 dark:bg-emerald-500/[0.08] p-6 sm:p-8 space-y-5 scroll-mt-24 mt-10 mb-8"
         >
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white shadow-xs font-black shrink-0">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
+              <GlassyIcon icon={CheckCircle2} tone="emerald" size="md" />
               <div>
-                <h3 className="text-base font-black text-emerald-900 uppercase tracking-tight">
+                <h3 className="font-display text-base font-black text-emerald-900 dark:text-emerald-200 uppercase tracking-tight">
                   Key Points & Exam Takeaways
                 </h3>
-                <p className="text-xs text-emerald-700 font-medium">
+                <p className="text-xs text-emerald-700 dark:text-emerald-300/80 font-medium">
                   Review these core CAPS exam takeaways before writing your assessments
                 </p>
               </div>
             </div>
 
-            {/* Trailing [ Take Quiz ] CTA Button */}
             <button
               onClick={handleTakeQuizAction}
-              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs uppercase tracking-wider shadow-xs transition-transform active:scale-95 flex items-center gap-2"
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-xs uppercase tracking-wider shadow-[0_10px_24px_-6px_rgba(99,102,241,0.65)] transition-transform active:scale-95 flex items-center gap-2"
             >
               <Award className="w-4 h-4" />
               <span>Take Quiz</span>
@@ -617,10 +561,10 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
             </button>
           </div>
 
-          <ul className="space-y-3 pt-2 text-sm sm:text-base font-medium text-stone-700 leading-relaxed sm:leading-7">
+          <ul className="space-y-3 pt-2 text-sm sm:text-base font-medium text-stone-700 dark:text-zinc-200 leading-relaxed sm:leading-7">
             {noteContent.keyPoints.map((point, idx) => (
               <li key={idx} className="flex items-start gap-3">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 mt-2.5 shrink-0 shadow-xs" />
+                <span className="w-2 h-2 rounded-full bg-emerald-400 mt-2.5 shrink-0" />
                 <span className="flex-1">{point}</span>
               </li>
             ))}
@@ -628,13 +572,13 @@ export const SimpleStudyNotesView: React.FC<SimpleStudyNotesViewProps> = ({
         </div>
 
         {/* Bottom Banner */}
-        <div className="pt-6 border-t border-stone-200 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="text-xs sm:text-sm text-stone-500 font-medium">
+        <div className="pt-6 border-t border-stone-200 dark:border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="text-xs sm:text-sm text-stone-500 dark:text-zinc-400 font-medium">
             Ready to test your comprehension on this subtopic?
           </div>
           <button
             onClick={handleTakeQuizAction}
-            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs uppercase tracking-wider shadow-xs transition-transform active:scale-95 flex items-center gap-2"
+            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-xs uppercase tracking-wider shadow-[0_10px_24px_-6px_rgba(99,102,241,0.65)] transition-transform active:scale-95 flex items-center gap-2"
           >
             <Award className="w-4 h-4" />
             <span>Take Quiz Now</span>

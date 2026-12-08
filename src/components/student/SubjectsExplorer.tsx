@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { useStudy } from '../../context/StudyContext';
 import { GradeLevel } from '../../types';
 import {
@@ -10,20 +11,29 @@ import {
   Sparkles,
   Layers,
   FileText,
-  Clock,
   RotateCw,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getSubjectUnitsForGrade } from '../../data/atpCurriculumData';
+import { GlassyIcon, GlassTone } from '../common/GlassyIcon';
+import { IOS_SPRING, LiquidCard } from '../common/MotionPrimitives';
 
 interface SubjectsExplorerProps {
   onSelectSubject: (subjectId: string) => void;
   onViewDetails?: (subjectId: string) => void;
 }
 
+const CATEGORY_TONE: Record<string, GlassTone> = {
+  Mathematics: 'cyan',
+  Sciences: 'amber',
+  Commerce: 'violet',
+  Languages: 'crimson',
+  Humanities: 'emerald',
+  'Services & Tech': 'indigo',
+};
+
 export const SubjectsExplorer: React.FC<SubjectsExplorerProps> = ({
   onSelectSubject,
-  onViewDetails,
 }) => {
   const {
     subjects,
@@ -48,10 +58,10 @@ export const SubjectsExplorer: React.FC<SubjectsExplorerProps> = ({
     { key: 'Services & Tech', label: 'Services & Tech' },
   ];
 
-  // Filter subjects strictly according to active Grade and search/category criteria
-  const gradeFilteredSubjects = (availableSubjects && availableSubjects.length > 0)
-    ? availableSubjects
-    : subjects.filter((s) => !s.availableGrades || s.availableGrades.includes(selectedGrade));
+  const gradeFilteredSubjects =
+    availableSubjects && availableSubjects.length > 0
+      ? availableSubjects
+      : subjects.filter((s) => !s.availableGrades || s.availableGrades.includes(selectedGrade));
 
   const filteredSubjects = gradeFilteredSubjects.filter((s) => {
     const matchesCategory = selectedCategory === 'all' || s.category === selectedCategory;
@@ -62,10 +72,6 @@ export const SubjectsExplorer: React.FC<SubjectsExplorerProps> = ({
     return matchesCategory && matchesQuery;
   });
 
-  const handleGradeChange = (grade: GradeLevel) => {
-    setSelectedGrade(grade);
-  };
-
   const handleOpenSubjectNotes = (subjectId: string) => {
     setSelectedSubjectId(subjectId);
     onSelectSubject(subjectId);
@@ -74,78 +80,80 @@ export const SubjectsExplorer: React.FC<SubjectsExplorerProps> = ({
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* Top Banner & Global Grade Selector */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/90 shadow-xs relative overflow-hidden">
-        {/* Subtle background glow */}
-        <div className="absolute top-0 right-0 w-80 h-80 bg-indigo-50/50 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
+      <div className="ios-glass-elevated rounded-3xl p-6 sm:p-8 relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-80 h-80 bg-indigo-500/15 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-[11px] font-bold mb-3">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-400/25 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold mb-3">
+              <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
               <span>CAPS Curriculum & Annual Teaching Plans (ATP)</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight">
+            <h1 className="font-display text-2xl sm:text-3xl font-black text-stone-900 dark:text-white tracking-tight">
               High School Subjects Explorer
             </h1>
-            <p className="text-xs sm:text-sm text-stone-600 mt-1.5 leading-relaxed">
-              Explore Department of Basic Education CAPS-aligned subjects. Select a grade to filter the active curriculum, exam papers, and comprehensive study notes.
+            <p className="text-xs sm:text-sm text-stone-600 dark:text-zinc-400 mt-1.5 leading-relaxed">
+              Select a grade to filter active CAPS units, NSC past papers, and revision notes.
             </p>
           </div>
 
-          {/* Global Grade Selector Controls */}
           <div className="flex flex-col items-start sm:items-end gap-2 shrink-0">
-            <div className="flex items-center gap-1.5 text-stone-500 text-xs font-bold">
-              <GraduationCap className="w-4 h-4 text-indigo-600" />
-              <span>Select Active Grade</span>
+            <div className="flex items-center gap-1.5 text-stone-500 dark:text-zinc-400 text-xs font-bold">
+              <GraduationCap className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />
+              <span>Active Grade</span>
               {isGradeRefreshing && (
-                <RotateCw className="w-3.5 h-3.5 text-indigo-600 animate-spin ml-1" />
+                <RotateCw className="w-3.5 h-3.5 text-indigo-500 animate-spin ml-1" />
               )}
             </div>
 
-            <div className="flex items-center p-1.5 bg-stone-100 rounded-2xl border border-stone-200/80 shadow-2xs">
+            <div className="flex items-center p-1.5 bg-stone-200/80 dark:bg-black/40 rounded-2xl border border-stone-300/60 dark:border-white/10">
               {([10, 11, 12] as GradeLevel[]).map((g) => {
                 const isActive = selectedGrade === g;
                 return (
                   <button
                     key={g}
                     id={`grade-selector-btn-${g}`}
-                    onClick={() => handleGradeChange(g)}
-                    className={`px-4 py-2 text-xs sm:text-sm font-black rounded-xl transition-all flex items-center gap-1.5 ${
+                    onClick={() => setSelectedGrade(g)}
+                    className={`relative px-4 py-2 text-xs sm:text-sm font-black rounded-xl transition-colors ${
                       isActive
-                        ? 'bg-indigo-600 text-white shadow-xs scale-102'
-                        : 'text-stone-600 hover:text-stone-900 hover:bg-stone-200/60'
+                        ? 'text-white'
+                        : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
                     }`}
                   >
-                    <span>Grade {g}</span>
                     {isActive && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                      <motion.span
+                        layoutId="explorerGradePill"
+                        transition={IOS_SPRING}
+                        className="absolute inset-0 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 shadow-[0_6px_16px_-4px_rgba(99,102,241,0.65)]"
+                      />
                     )}
+                    <span className="relative z-10">Grade {g}</span>
                   </button>
                 );
               })}
             </div>
 
-            <span className="text-[11px] font-semibold text-stone-500">
-              Filtered for <span className="text-indigo-700 font-bold">Grade {selectedGrade}</span> • {gradeFilteredSubjects.length} subjects available
+            <span className="text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+              Showing <span className="text-indigo-600 dark:text-cyan-300 font-bold">Grade {selectedGrade}</span> ·{' '}
+              <span className="font-mono">{gradeFilteredSubjects.length}</span> subjects
             </span>
           </div>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 sm:p-4 rounded-2xl border border-stone-200/90 shadow-xs">
+      <div className="ios-glass flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3 sm:p-4 rounded-2xl">
         <div className="flex items-center gap-2 flex-1 relative">
-          <Search className="w-4 h-4 text-stone-400 absolute left-3.5" />
+          <Search className="w-4 h-4 text-stone-400 dark:text-zinc-500 absolute left-3.5" />
           <input
             type="text"
             placeholder={`Search Grade ${selectedGrade} subjects by title or code...`}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-3 py-2 text-xs sm:text-sm rounded-xl bg-stone-50 border border-stone-200 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 font-medium"
+            className="w-full pl-10 pr-3 py-2 text-xs sm:text-sm rounded-xl bg-white/80 dark:bg-white/[0.05] border border-stone-200 dark:border-white/10 text-stone-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500 font-medium"
           />
         </div>
 
-        {/* Category Pill Filters */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
           {categories.map((c) => {
             const isCatActive = selectedCategory === c.key;
@@ -156,7 +164,7 @@ export const SubjectsExplorer: React.FC<SubjectsExplorerProps> = ({
                 className={`px-3 py-1.5 text-xs font-bold rounded-xl whitespace-nowrap transition-all ${
                   isCatActive
                     ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
+                    : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white hover:bg-stone-200/60 dark:hover:bg-white/[0.06]'
                 }`}
               >
                 {c.label}
@@ -166,143 +174,115 @@ export const SubjectsExplorer: React.FC<SubjectsExplorerProps> = ({
         </div>
       </div>
 
-      {/* Grade Refresh Transition Indicator */}
-      {isGradeRefreshing && (
-        <div className="p-3 bg-indigo-50/70 border border-indigo-200 rounded-2xl flex items-center justify-center gap-2 text-xs font-bold text-indigo-700 animate-pulse">
-          <RotateCw className="w-4 h-4 animate-spin text-indigo-600" />
-          <span>Refreshing CAPS curriculum and notes for Grade {selectedGrade}...</span>
-        </div>
-      )}
-
       {/* Subjects Grid */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 transition-opacity duration-200 ${isGradeRefreshing ? 'opacity-50' : 'opacity-100'}`}>
+      <div
+        className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 transition-opacity duration-200 ${
+          isGradeRefreshing ? 'opacity-50' : 'opacity-100'
+        }`}
+      >
         {filteredSubjects.map((s) => {
           const isEnrolled = currentUser?.enrolledSubjectIds?.includes(s.id);
           const gradeCurriculum = getSubjectUnitsForGrade(s.id, selectedGrade);
           const p1TopicCount = gradeCurriculum.units.paper1?.topics.length || 0;
           const p2TopicCount = gradeCurriculum.units.paper2?.topics.length || 0;
           const totalUnitsCount = p1TopicCount + p2TopicCount;
+          const tone = CATEGORY_TONE[s.category] || 'indigo';
 
           return (
-            <div
+            <LiquidCard
               key={s.id}
               id={`subject-card-${s.id}`}
               onClick={() => handleOpenSubjectNotes(s.id)}
-              className="bg-white p-5 sm:p-6 rounded-3xl border border-stone-200/90 hover:border-indigo-400 hover:shadow-lg cursor-pointer transition-all flex flex-col justify-between group relative overflow-hidden"
+              className="p-5 sm:p-6 cursor-pointer hover:border-indigo-400/45 flex flex-col justify-between group"
             >
-              <div className="space-y-3">
-                {/* Header: Category, Grade Badges, Code, Enrolled badge */}
+              <div className="space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-extrabold px-2.5 py-1 rounded-lg bg-stone-100 text-stone-700 uppercase tracking-wider">
-                    {s.category}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    {/* Small Grade-specific Badges: G10, G11, G12 */}
-                    <div className="flex items-center gap-1" title="Available grades for this subject">
-                      {([10, 11, 12] as GradeLevel[]).map((g) => {
-                        const isAvailable = (s.availableGrades || [10, 11, 12]).includes(g);
-                        const isCurrent = g === selectedGrade;
-                        if (!isAvailable) return null;
-                        return (
-                          <span
-                            key={g}
-                            className={`text-[9px] font-black px-1.5 py-0.5 rounded leading-none transition-all ${
-                              isCurrent
-                                ? 'bg-indigo-600 text-white shadow-2xs ring-1 ring-indigo-700/50'
-                                : 'bg-stone-100 text-stone-600 border border-stone-200/80 hover:bg-stone-200'
-                            }`}
-                            title={`Grade ${g}${isCurrent ? ' (Active Curriculum Filter)' : ' (Available)'}`}
-                          >
-                            G{g}
-                          </span>
-                        );
-                      })}
-                    </div>
+                  <div className="flex items-center gap-2.5">
+                    <GlassyIcon tone={tone} size="sm" interactive={false}>
+                      <BookOpen className="w-4 h-4" />
+                    </GlassyIcon>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500 dark:text-zinc-400">
+                      {s.category}
+                    </span>
+                  </div>
 
+                  <div className="flex items-center gap-1.5">
                     {isEnrolled && (
-                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 flex items-center gap-1 border border-emerald-200/60">
+                      <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/25 flex items-center gap-1">
                         <CheckCircle2 className="w-3 h-3" />
-                        <span className="hidden sm:inline">Enrolled</span>
+                        <span>Enrolled</span>
                       </span>
                     )}
-                    <span className="text-xs font-mono font-black text-indigo-600 bg-indigo-50/80 px-2 py-0.5 rounded-md">
+                    <span className="text-xs font-mono font-black text-indigo-600 dark:text-cyan-300 bg-indigo-500/15 px-2 py-0.5 rounded-md">
                       {s.code}
                     </span>
                   </div>
                 </div>
 
-                {/* Title and Grade Tag */}
                 <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200">
-                      Grade {selectedGrade} CAPS
-                    </span>
+                  <div className="flex items-center gap-2 mb-1.5 text-[10px] font-mono font-bold text-stone-500 dark:text-zinc-400">
+                    <span className="text-amber-600 dark:text-amber-300">Grade {selectedGrade} CAPS</span>
                     {totalUnitsCount > 0 && (
-                      <span className="text-[10px] font-semibold text-stone-500 flex items-center gap-1">
-                        <Layers className="w-3 h-3 text-stone-400" />
-                        {totalUnitsCount} Curriculum Units
-                      </span>
+                      <>
+                        <span>·</span>
+                        <span className="flex items-center gap-1">
+                          <Layers className="w-3 h-3" />
+                          {totalUnitsCount} Units
+                        </span>
+                      </>
                     )}
                   </div>
-                  <h3 className="font-black text-stone-900 text-lg group-hover:text-indigo-600 transition-colors">
+                  <h3 className="font-display font-black text-stone-900 dark:text-white text-lg group-hover:text-indigo-500 dark:group-hover:text-cyan-300 transition-colors">
                     {s.name}
                   </h3>
-                  <p className="text-xs text-stone-500 mt-1 line-clamp-2 leading-relaxed font-normal">
+                  <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
                     {s.description}
                   </p>
                 </div>
 
-                {/* Examination & Paper Structure Chips */}
-                <div className="pt-2 border-t border-stone-100 flex flex-wrap gap-1.5">
+                <div className="pt-2.5 border-t border-stone-200/70 dark:border-white/[0.08] flex flex-wrap gap-1.5">
                   {s.paperStructure?.paper1 && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-stone-50 border border-stone-200 text-stone-600 flex items-center gap-1">
-                      <FileText className="w-2.5 h-2.5 text-indigo-500" />
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-stone-100 dark:bg-white/[0.05] border border-stone-200 dark:border-white/[0.08] text-stone-600 dark:text-zinc-300 flex items-center gap-1">
+                      <FileText className="w-2.5 h-2.5 text-indigo-400" />
                       <span>Paper 1</span>
                     </span>
                   )}
                   {s.paperStructure?.paper2 && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-stone-50 border border-stone-200 text-stone-600 flex items-center gap-1">
-                      <FileText className="w-2.5 h-2.5 text-indigo-500" />
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-stone-100 dark:bg-white/[0.05] border border-stone-200 dark:border-white/[0.08] text-stone-600 dark:text-zinc-300 flex items-center gap-1">
+                      <FileText className="w-2.5 h-2.5 text-cyan-400" />
                       <span>Paper 2</span>
-                    </span>
-                  )}
-                  {s.paperStructure?.paper3 && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-stone-50 border border-stone-200 text-stone-600 flex items-center gap-1">
-                      <FileText className="w-2.5 h-2.5 text-indigo-500" />
-                      <span>Paper 3</span>
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="mt-5 pt-3.5 border-t border-stone-100 flex items-center justify-between">
-                <span className="text-xs font-extrabold text-indigo-600 group-hover:text-indigo-700 flex items-center gap-1.5">
-                  <span>Open Grade {selectedGrade} Study Notes</span>
+              <div className="mt-5 pt-3.5 border-t border-stone-200/70 dark:border-white/[0.08] flex items-center justify-between">
+                <span className="text-xs font-extrabold text-indigo-600 dark:text-indigo-300 flex items-center gap-1.5">
+                  <span>Open Study Notes</span>
                   <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                 </span>
-                <span className="text-[10px] font-bold text-stone-400 bg-stone-100 px-2 py-0.5 rounded-md">
+                <span className="text-[10px] font-mono font-bold text-stone-400 dark:text-zinc-500">
                   ATP Aligned
                 </span>
               </div>
-            </div>
+            </LiquidCard>
           );
         })}
       </div>
 
       {filteredSubjects.length === 0 && (
-        <div className="p-12 text-center bg-white rounded-3xl border border-stone-200">
-          <BookOpen className="w-8 h-8 text-stone-300 mx-auto mb-3" />
-          <h3 className="font-bold text-stone-800 text-sm">No subjects found</h3>
-          <p className="text-xs text-stone-500 mt-1 max-w-sm mx-auto">
-            No subjects match your query for Grade {selectedGrade} in this category. Try adjusting your search term or switching grades.
+        <div className="p-12 text-center ios-glass rounded-3xl">
+          <BookOpen className="w-8 h-8 text-stone-400 dark:text-zinc-500 mx-auto mb-3" />
+          <h3 className="font-bold text-stone-800 dark:text-white text-sm">No subjects found</h3>
+          <p className="text-xs text-stone-500 dark:text-zinc-400 mt-1 max-w-sm mx-auto">
+            No subjects match your query for Grade {selectedGrade}. Try adjusting your search term.
           </p>
           <button
             onClick={() => {
               setSearchQuery('');
               setSelectedCategory('all');
             }}
-            className="mt-4 px-4 py-2 text-xs font-bold text-indigo-600 bg-indigo-50 rounded-xl hover:bg-indigo-100 transition-colors"
+            className="mt-4 px-4 py-2 text-xs font-bold text-indigo-600 dark:text-indigo-300 bg-indigo-500/15 rounded-xl"
           >
             Clear Filters
           </button>

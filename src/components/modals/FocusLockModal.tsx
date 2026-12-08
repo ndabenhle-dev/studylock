@@ -37,6 +37,7 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
   const [challengeQuestion, setChallengeQuestion] = useState(questions[0]);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [challengePassed, setChallengePassed] = useState(false);
+  const [challengeError, setChallengeError] = useState('');
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
@@ -145,11 +146,13 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
     setChallengeQuestion(randomQ);
     setSelectedOption(null);
     setChallengePassed(false);
+    setChallengeError('');
     setShowUnlockChallenge(true);
   };
 
   const handleVerifyChallenge = () => {
     if (selectedOption === challengeQuestion.correctAnswer) {
+      setChallengeError('');
       setChallengePassed(true);
       setTimeout(() => {
         setIsActive(false);
@@ -158,7 +161,7 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
         stopAudio();
       }, 1200);
     } else {
-      alert('Incorrect answer. Stay focused and keep working!');
+      setChallengeError('Incorrect answer. Stay locked in and try again!');
     }
   };
 
@@ -171,16 +174,16 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/80 backdrop-blur-md p-4">
-      <div className="bg-stone-900 text-white w-full max-w-lg rounded-3xl shadow-2xl border border-stone-800 overflow-hidden relative animate-in fade-in zoom-in-95">
-        {/* Close or unlock header */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xl p-4">
+      <div className="ios-glass-elevated bg-[#090A10]/95 text-white w-full max-w-lg rounded-[32px] overflow-hidden relative border border-white/15 shadow-[0_32px_90px_-16px_rgba(0,0,0,0.95)]">
+        {/* Close button */}
         {!isLocked && (
           <button
             onClick={() => {
               stopAudio();
               onClose();
             }}
-            className="absolute top-4 right-4 text-stone-400 hover:text-white p-1 rounded-lg"
+            className="absolute top-5 right-5 text-zinc-400 hover:text-white p-1.5 rounded-xl hover:bg-white/10 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -188,26 +191,30 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
 
         <div className="p-8 text-center">
           {/* Badge */}
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-950 border border-indigo-700 text-indigo-300 text-xs font-bold mb-4">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-300 text-xs font-bold mb-4">
             <Lock className="w-3.5 h-3.5 text-amber-400" />
-            <span>StudyForge Focus Engine</span>
+            <span>StudyLock Focus Engine</span>
           </div>
 
-          <h2 className="text-2xl font-black tracking-tight">
+          <h2 className="font-display text-2xl font-black tracking-tight text-white">
             {isLocked ? 'Focus Mode Active' : 'Enter Distraction-Free Study'}
           </h2>
-          <p className="text-xs text-stone-400 mt-1 max-w-xs mx-auto">
+          <p className="text-xs text-zinc-400 mt-1.5 max-w-xs mx-auto">
             {isLocked
-              ? 'Stay focused until the timer ends. Early exit requires answering an active recall CAPS question.'
-              : 'Set your session duration, enable brown noise soundscapes, and enter deep study.'}
+              ? 'Stay locked in until the timer ends. Early exit requires answering an active recall CAPS question.'
+              : 'Set your duration, enable procedural brown noise, and lock in.'}
           </p>
 
-          {/* Big Circular / Box Timer */}
-          <div className="my-8 py-8 px-6 rounded-3xl bg-stone-950 border border-stone-800 shadow-inner max-w-xs mx-auto">
-            <span className="font-mono text-5xl sm:text-6xl font-black tracking-wider text-indigo-400">
+          {/* Obsidian Glass Reactor Timer */}
+          <div className="my-7 py-8 px-6 rounded-3xl bg-black/60 border border-white/10 shadow-inner max-w-xs mx-auto relative overflow-hidden">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-radial from-indigo-500/15 via-transparent to-transparent"
+            />
+            <span className="relative z-10 font-mono text-5xl sm:text-6xl font-black tracking-wider bg-gradient-to-b from-white via-indigo-200 to-cyan-300 bg-clip-text text-transparent tabular-nums">
               {formatTime(secondsRemaining)}
             </span>
-            <p className="text-[11px] font-bold text-stone-500 uppercase tracking-wider mt-2">
+            <p className="relative z-10 text-[11px] font-mono font-bold text-zinc-500 uppercase tracking-wider mt-2">
               {isActive ? 'Session in Progress' : `${sessionMinutes} Minute Preset`}
             </p>
           </div>
@@ -217,7 +224,7 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
             <div className="space-y-5">
               {/* Presets */}
               <div>
-                <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider mb-2">
+                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-2">
                   Session Duration
                 </p>
                 <div className="grid grid-cols-3 gap-2">
@@ -228,10 +235,10 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
                         setSessionMinutes(mins);
                         setSecondsRemaining(mins * 60);
                       }}
-                      className={`py-2 text-xs font-bold rounded-xl border transition-all ${
+                      className={`py-2.5 text-xs font-bold rounded-xl border transition-all ${
                         sessionMinutes === mins
-                          ? 'bg-indigo-600 border-indigo-500 text-white shadow-sm'
-                          : 'border-stone-800 bg-stone-900 text-stone-400 hover:text-white'
+                          ? 'bg-indigo-600/25 border-indigo-400/60 text-white shadow-[0_8px_20px_-6px_rgba(99,102,241,0.5)]'
+                          : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white hover:bg-white/[0.08]'
                       }`}
                     >
                       {mins} Mins
@@ -242,36 +249,36 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
 
               {/* Soundscape Selector */}
               <div>
-                <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider mb-2">
+                <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-2">
                   Procedural Soundscape
                 </p>
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     onClick={() => setSoundscape('brown_noise')}
-                    className={`py-2 text-xs font-semibold rounded-xl border transition-all ${
+                    className={`py-2.5 text-xs font-semibold rounded-xl border transition-all ${
                       soundscape === 'brown_noise'
-                        ? 'bg-stone-800 border-indigo-500 text-indigo-400'
-                        : 'border-stone-800 bg-stone-900 text-stone-400'
+                        ? 'bg-cyan-500/15 border-cyan-400/50 text-cyan-300'
+                        : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white'
                     }`}
                   >
                     Brown Noise
                   </button>
                   <button
                     onClick={() => setSoundscape('rain')}
-                    className={`py-2 text-xs font-semibold rounded-xl border transition-all ${
+                    className={`py-2.5 text-xs font-semibold rounded-xl border transition-all ${
                       soundscape === 'rain'
-                        ? 'bg-stone-800 border-indigo-500 text-indigo-400'
-                        : 'border-stone-800 bg-stone-900 text-stone-400'
+                        ? 'bg-cyan-500/15 border-cyan-400/50 text-cyan-300'
+                        : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white'
                     }`}
                   >
                     Pink Sound
                   </button>
                   <button
                     onClick={() => setSoundscape('none')}
-                    className={`py-2 text-xs font-semibold rounded-xl border transition-all ${
+                    className={`py-2.5 text-xs font-semibold rounded-xl border transition-all ${
                       soundscape === 'none'
-                        ? 'bg-stone-800 border-indigo-500 text-indigo-400'
-                        : 'border-stone-800 bg-stone-900 text-stone-400'
+                        ? 'bg-cyan-500/15 border-cyan-400/50 text-cyan-300'
+                        : 'border-white/10 bg-white/[0.04] text-zinc-400 hover:text-white'
                     }`}
                   >
                     Silent
@@ -282,9 +289,9 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
               {/* Start CTA */}
               <button
                 onClick={handleStartSession}
-                className="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-sm shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 transition-all"
+                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-black text-sm shadow-[0_14px_30px_-8px_rgba(99,102,241,0.75)] flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
               >
-                <Lock className="w-4 h-4 text-amber-400" />
+                <Lock className="w-4 h-4 text-amber-300" />
                 <span>Engage Focus Lock</span>
               </button>
             </div>
@@ -296,19 +303,19 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
               <div className="flex items-center justify-center gap-4">
                 <button
                   onClick={toggleSound}
-                  className="p-3 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-300 transition-colors"
+                  className="p-3.5 rounded-2xl bg-white/[0.06] border border-white/15 hover:bg-white/[0.12] text-zinc-200 transition-colors"
                   title="Toggle Audio"
                 >
-                  {isPlayingAudio ? <Volume2 className="w-5 h-5 text-indigo-400" /> : <VolumeX className="w-5 h-5" />}
+                  {isPlayingAudio ? <Volume2 className="w-5 h-5 text-cyan-400" /> : <VolumeX className="w-5 h-5" />}
                 </button>
               </div>
 
-              <div className="pt-4 border-t border-stone-800">
+              <div className="pt-4 border-t border-white/10">
                 <button
                   onClick={handleAttemptEarlyUnlock}
-                  className="text-xs text-stone-500 hover:text-stone-300 flex items-center justify-center gap-1 mx-auto font-semibold"
+                  className="text-xs text-zinc-400 hover:text-white flex items-center justify-center gap-1.5 mx-auto font-semibold transition-colors"
                 >
-                  <Unlock className="w-3.5 h-3.5" />
+                  <Unlock className="w-3.5 h-3.5 text-amber-400" />
                   <span>Early Unlock Challenge</span>
                 </button>
               </div>
@@ -318,7 +325,7 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
 
         {/* Active Recall Unlock Challenge Modal Overlay */}
         {showUnlockChallenge && (
-          <div className="absolute inset-0 bg-stone-900/98 backdrop-blur-md p-6 flex flex-col justify-between animate-in fade-in">
+          <div className="absolute inset-0 bg-[#08090F]/95 backdrop-blur-xl p-6 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-4">
                 <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">
@@ -326,27 +333,30 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
                 </span>
                 <button
                   onClick={() => setShowUnlockChallenge(false)}
-                  className="text-stone-400 hover:text-white text-xs font-bold"
+                  className="text-zinc-400 hover:text-white text-xs font-bold"
                 >
                   Cancel
                 </button>
               </div>
 
-              <p className="text-xs text-stone-300 font-semibold mb-3">
+              <p className="text-xs text-zinc-300 font-semibold mb-3">
                 Answer this CAPS curriculum question correctly to end your focus lock early:
               </p>
 
-              <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 text-left text-xs mb-4">
-                <p className="font-bold text-white mb-2">{challengeQuestion.questionText}</p>
-                <div className="space-y-1.5">
+              <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 text-left text-xs mb-4">
+                <p className="font-bold text-white mb-2.5">{challengeQuestion.questionText}</p>
+                <div className="space-y-2">
                   {challengeQuestion.options?.map((opt, idx) => (
                     <button
                       key={idx}
-                      onClick={() => setSelectedOption(idx)}
-                      className={`w-full text-left p-2.5 rounded-lg border text-xs transition-all ${
+                      onClick={() => {
+                        setSelectedOption(idx);
+                        setChallengeError('');
+                      }}
+                      className={`w-full text-left p-2.5 rounded-xl border text-xs transition-all ${
                         selectedOption === idx
-                          ? 'bg-indigo-900/50 border-indigo-500 text-white font-bold'
-                          : 'border-stone-800 bg-stone-900 text-stone-300 hover:bg-stone-800'
+                          ? 'bg-indigo-500/20 border-indigo-400 text-white font-bold'
+                          : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.07]'
                       }`}
                     >
                       {opt}
@@ -355,8 +365,14 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
                 </div>
               </div>
 
+              {challengeError && (
+                <div className="p-3 bg-rose-500/15 border border-rose-400/30 text-rose-200 text-xs rounded-xl mb-3">
+                  {challengeError}
+                </div>
+              )}
+
               {challengePassed && (
-                <div className="p-3 bg-emerald-950/80 border border-emerald-500 text-emerald-300 text-xs rounded-xl flex items-center gap-2">
+                <div className="p-3 bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-xs rounded-xl flex items-center gap-2">
                   <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>Correct! Unlocking focus session...</span>
                 </div>
@@ -367,7 +383,7 @@ export const FocusLockModal: React.FC<FocusLockModalProps> = ({ isOpen, onClose 
               <button
                 disabled={selectedOption === null}
                 onClick={handleVerifyChallenge}
-                className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-bold text-xs shadow-md transition-all"
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-50 text-zinc-950 font-bold text-xs shadow-md transition-all"
               >
                 Submit Answer & Unlock
               </button>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { motion } from 'motion/react';
 import { useStudy } from '../../context/StudyContext';
 import { markAnswerWithAI, MarkingResponse } from '../../services/api';
 import {
@@ -9,17 +10,17 @@ import {
   FileCheck,
   Sparkles,
   ArrowRight,
-  ArrowLeft,
   Filter,
   RefreshCw,
   BookOpen,
-  Award,
   Loader2,
   AlertCircle,
   Layers,
   X,
 } from 'lucide-react';
-import { QuestionDifficulty, QuestionType, GradeLevel } from '../../types';
+import { GradeLevel } from '../../types';
+import { GlassyIcon } from '../common/GlassyIcon';
+import { IOS_SPRING } from '../common/MotionPrimitives';
 
 export interface TopicPracticeFilter {
   grade?: GradeLevel;
@@ -49,10 +50,18 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
 
   const [topicFilter, setTopicFilter] = useState<TopicPracticeFilter | undefined>(initialFilter);
   const [filterDifficulty, setFilterDifficulty] = useState<string>('all');
-  const [filterType, setFilterType] = useState<string>('all');
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  // Sync initialFilter prop if it updates
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [shortAnswerInput, setShortAnswerInput] = useState('');
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [isCorrect, setIsCorrect] = useState(false);
+  const [showHint, setShowHint] = useState(false);
+  const [showMemo, setShowMemo] = useState(false);
+
+  const [isAiMarking, setIsAiMarking] = useState(false);
+  const [aiMarkingResult, setAiMarkingResult] = useState<MarkingResponse | null>(null);
+
   useEffect(() => {
     if (initialFilter) {
       setTopicFilter(initialFilter);
@@ -65,28 +74,11 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
     }
   }, [initialFilter]);
 
-  // Active answer state
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [shortAnswerInput, setShortAnswerInput] = useState('');
-  const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [isCorrect, setIsCorrect] = useState(false);
-  const [showHint, setShowHint] = useState(false);
-  const [showMemo, setShowMemo] = useState(false);
-
-  // AI Marking state
-  const [isAiMarking, setIsAiMarking] = useState(false);
-  const [aiMarkingResult, setAiMarkingResult] = useState<MarkingResponse | null>(null);
-
   const filteredQuestions = useMemo(() => {
     return questions.filter((q) => {
-      // If a topic practice filter is active, enforce all criteria strictly
       if (topicFilter) {
-        if (topicFilter.grade !== undefined && q.grade !== topicFilter.grade) {
-          return false;
-        }
-        if (topicFilter.subjectId && q.subjectId !== topicFilter.subjectId) {
-          return false;
-        }
+        if (topicFilter.grade !== undefined && q.grade !== topicFilter.grade) return false;
+        if (topicFilter.subjectId && q.subjectId !== topicFilter.subjectId) return false;
         if (
           topicFilter.paperNumber !== undefined &&
           q.paperNumber !== topicFilter.paperNumber &&
@@ -99,25 +91,20 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
           const idMatch = q.topicId?.toLowerCase() === topicFilter.topic.toLowerCase();
           if (!nameMatch && !idMatch) return false;
         }
-        if (topicFilter.topicId && q.topicId !== topicFilter.topicId) {
-          return false;
-        }
+        if (topicFilter.topicId && q.topicId !== topicFilter.topicId) return false;
         if (topicFilter.subtopic) {
           if (!q.subtopic || q.subtopic.toLowerCase() !== topicFilter.subtopic.toLowerCase()) {
             return false;
           }
         }
       } else {
-        // Normal mode: filter by selectedSubjectId
         const matchesSubject = selectedSubjectId ? q.subjectId === selectedSubjectId : true;
         if (!matchesSubject) return false;
       }
 
-      const matchesDifficulty = filterDifficulty === 'all' || q.difficulty === filterDifficulty;
-      const matchesType = filterType === 'all' || q.questionType === filterType;
-      return matchesDifficulty && matchesType;
+      return filterDifficulty === 'all' || q.difficulty === filterDifficulty;
     });
-  }, [questions, topicFilter, selectedSubjectId, filterDifficulty, filterType]);
+  }, [questions, topicFilter, selectedSubjectId, filterDifficulty]);
 
   const currentQ = filteredQuestions[currentIndex] || filteredQuestions[0];
   const activeSubject = subjects.find((s) => s.id === currentQ?.subjectId) || subjects[0];
@@ -144,7 +131,9 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
     if (!currentQ) return;
     const answerText =
       currentQ.questionType === 'multiple_choice'
-        ? (selectedOption !== null && currentQ.options ? currentQ.options[selectedOption] : 'No option selected')
+        ? selectedOption !== null && currentQ.options
+          ? currentQ.options[selectedOption]
+          : 'No option selected'
         : shortAnswerInput.trim();
 
     if (!answerText) return;
@@ -193,16 +182,17 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider">
+          <span className="text-[10px] font-bold text-indigo-600 dark:text-cyan-400 uppercase tracking-wider">
             CAPS Question Bank
           </span>
-          <h1 className="text-2xl font-black text-stone-900 mt-1">Adaptive Practice Engine</h1>
-          <p className="text-xs text-stone-500 mt-0.5">
+          <h1 className="font-display text-2xl font-black text-stone-900 dark:text-white mt-1">
+            Adaptive Practice Engine
+          </h1>
+          <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
             Test yourself with step-by-step marking rubrics, immediate hints, and CAPS cognitive level standards.
           </p>
         </div>
 
-        {/* Subject Filter Pills */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
           {subjects.slice(0, 5).map((s) => (
             <button
@@ -216,8 +206,8 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
               }}
               className={`px-3 py-1.5 text-xs font-bold rounded-xl whitespace-nowrap transition-all ${
                 selectedSubjectId === s.id
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-50'
+                  ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
+                  : 'bg-white dark:bg-white/[0.05] border border-stone-200 dark:border-white/10 text-stone-700 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-white/[0.1]'
               }`}
             >
               {s.name}
@@ -228,14 +218,12 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
 
       {/* Topic Practice Filter Active Banner */}
       {topicFilter && (
-        <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-              <Layers className="w-4 h-4" />
-            </div>
+        <div className="ios-glass p-4 rounded-2xl border border-indigo-200 dark:border-indigo-400/30 bg-indigo-50/70 dark:bg-indigo-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-3">
+            <GlassyIcon icon={Layers} tone="indigo" size="sm" />
             <div>
-              <div className="flex items-center gap-1.5 flex-wrap font-bold text-indigo-950">
-                <span className="uppercase text-[10px] tracking-wider text-indigo-600 font-extrabold">
+              <div className="flex items-center gap-1.5 flex-wrap font-bold text-indigo-950 dark:text-white">
+                <span className="uppercase text-[10px] tracking-wider text-indigo-600 dark:text-cyan-400 font-extrabold">
                   Topic Practice Mode:
                 </span>
                 <span>{topicFilter.subjectName || 'Mathematics'}</span>
@@ -250,7 +238,7 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
                 {topicFilter.topic && (
                   <>
                     <span>•</span>
-                    <span className="text-indigo-700 underline underline-offset-2">
+                    <span className="text-indigo-700 dark:text-cyan-300 underline underline-offset-2">
                       {topicFilter.topic}
                     </span>
                   </>
@@ -258,16 +246,14 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
                 {topicFilter.subtopic && (
                   <>
                     <span>•</span>
-                    <span className="text-purple-700 bg-purple-100 px-2 py-0.5 rounded-md font-semibold">
+                    <span className="text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-500/20 px-2 py-0.5 rounded-md font-semibold">
                       {topicFilter.subtopic}
                     </span>
                   </>
                 )}
               </div>
-              <p className="text-[11px] text-indigo-700/80 mt-0.5">
-                Practice bank restricted strictly to this topic. Showing{' '}
-                {filteredQuestions.length} practice question
-                {filteredQuestions.length === 1 ? '' : 's'}.
+              <p className="text-[11px] text-indigo-700/80 dark:text-zinc-300 mt-0.5">
+                Showing {filteredQuestions.length} practice question{filteredQuestions.length === 1 ? '' : 's'}.
               </p>
             </div>
           </div>
@@ -277,7 +263,7 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
               setTopicFilter(undefined);
               onClearFilter?.();
             }}
-            className="self-start sm:self-center px-3 py-1.5 rounded-xl bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100/50 font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors shadow-2xs"
+            className="self-start sm:self-center px-3 py-1.5 rounded-xl bg-white dark:bg-white/10 border border-indigo-200 dark:border-white/15 text-indigo-700 dark:text-white hover:bg-indigo-100/50 dark:hover:bg-white/20 font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors"
           >
             <X className="w-3.5 h-3.5" />
             <span>Clear Topic Filter</span>
@@ -286,10 +272,10 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
       )}
 
       {/* Filter bar */}
-      <div className="bg-white p-3 rounded-2xl border border-stone-200 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2">
-          <Filter className="w-3.5 h-3.5 text-stone-400" />
-          <span className="font-bold text-stone-700">Difficulty:</span>
+      <div className="ios-glass p-3 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Filter className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-500" />
+          <span className="font-bold text-stone-700 dark:text-zinc-300">Difficulty:</span>
           {['all', 'Easy', 'Medium', 'Hard', 'Challenging'].map((d) => (
             <button
               key={d}
@@ -297,10 +283,10 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
                 setFilterDifficulty(d);
                 setCurrentIndex(0);
               }}
-              className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
+              className={`px-2.5 py-1 rounded-xl font-bold transition-all ${
                 filterDifficulty === d
-                  ? 'bg-stone-900 text-white'
-                  : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                  ? 'bg-stone-900 dark:bg-indigo-600 text-white'
+                  : 'bg-stone-100 dark:bg-white/[0.06] text-stone-600 dark:text-zinc-300 hover:bg-stone-200 dark:hover:bg-white/[0.12]'
               }`}
             >
               {d === 'all' ? 'All Levels' : d}
@@ -308,13 +294,13 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-2 text-stone-500">
+        <div className="flex items-center gap-2 text-stone-500 dark:text-zinc-400 tabular-nums">
           <span>
             Question {filteredQuestions.length > 0 ? currentIndex + 1 : 0} of {filteredQuestions.length}
           </span>
           <button
             onClick={handleNext}
-            className="p-1 rounded-lg hover:bg-stone-100 text-stone-700"
+            className="p-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-white/[0.08] text-stone-700 dark:text-zinc-200 transition-colors"
             title="Next Question"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -324,60 +310,62 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
 
       {/* Main Question Card */}
       {currentQ ? (
-        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-stone-200 shadow-xs space-y-6">
+        <motion.div
+          key={currentQ.id}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={IOS_SPRING}
+          className="ios-glass p-6 sm:p-8 rounded-3xl space-y-6"
+        >
           {/* Question Metadata Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200/80 dark:border-white/10 pb-4">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-400/25">
                 {currentQ.capsTag}
               </span>
               <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                   currentQ.difficulty === 'Easy'
-                    ? 'bg-emerald-100 text-emerald-800'
+                    ? 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
                     : currentQ.difficulty === 'Medium'
-                    ? 'bg-amber-100 text-amber-800'
-                    : 'bg-rose-100 text-rose-800'
+                    ? 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                    : 'bg-rose-100 dark:bg-rose-500/15 text-rose-800 dark:text-rose-300'
                 }`}
               >
                 {currentQ.difficulty}
               </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-stone-100 text-stone-700">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-stone-100 dark:bg-white/[0.08] text-stone-700 dark:text-zinc-300">
                 Grade {currentQ.grade}
               </span>
               {currentQ.paperNumber && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-400/25">
                   Paper {currentQ.paperNumber}
                 </span>
               )}
               {currentQ.topic && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-100/70 text-indigo-800">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-100/70 dark:bg-cyan-500/15 text-indigo-800 dark:text-cyan-300">
                   {currentQ.topic}
                 </span>
               )}
               {currentQ.subtopic && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-100 text-purple-800">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-500/15 text-purple-800 dark:text-purple-300">
                   {currentQ.subtopic}
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-xs text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg">
-                [{currentQ.marks} Marks]
-              </span>
-            </div>
+            <span className="font-extrabold text-xs text-indigo-700 dark:text-cyan-300 bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/60 dark:border-indigo-400/25 px-2.5 py-1 rounded-xl">
+              [{currentQ.marks} Marks]
+            </span>
           </div>
 
-          {/* Question Text */}
-          <div className="text-sm sm:text-base font-semibold text-stone-900 leading-relaxed whitespace-pre-line font-sans">
+          <div className="text-sm sm:text-base font-semibold text-stone-900 dark:text-white leading-relaxed whitespace-pre-line font-sans">
             {currentQ.questionText}
           </div>
 
-          {/* Formula Reference Tag if any */}
           {currentQ.formulaReference && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-stone-50 border border-stone-200 font-mono text-xs text-stone-700">
-              <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-50 dark:bg-white/[0.05] border border-stone-200 dark:border-white/10 font-mono text-xs text-stone-700 dark:text-cyan-300">
+              <BookOpen className="w-3.5 h-3.5 text-indigo-600 dark:text-cyan-400" />
               <span>Reference: {currentQ.formulaReference}</span>
             </div>
           )}
@@ -385,20 +373,25 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
           {/* Answer Interaction */}
           <div className="space-y-3 pt-2">
             {currentQ.questionType === 'multiple_choice' ? (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {currentQ.options?.map((opt, oidx) => {
-                  let borderClass = 'border-stone-200 hover:border-indigo-400 bg-stone-50/50';
+                  let borderClass =
+                    'border-stone-200 dark:border-white/10 hover:border-indigo-400 dark:hover:border-indigo-400/60 bg-stone-50/50 dark:bg-white/[0.03] text-stone-800 dark:text-zinc-200';
 
                   if (hasSubmitted) {
                     if (oidx === currentQ.correctAnswer) {
-                      borderClass = 'border-emerald-500 bg-emerald-50/80 text-emerald-950 font-bold';
+                      borderClass =
+                        'border-emerald-500 bg-emerald-50/80 dark:bg-emerald-500/15 text-emerald-950 dark:text-emerald-200 font-bold';
                     } else if (selectedOption === oidx) {
-                      borderClass = 'border-rose-500 bg-rose-50/80 text-rose-950';
+                      borderClass =
+                        'border-rose-500 bg-rose-50/80 dark:bg-rose-500/15 text-rose-950 dark:text-rose-200';
                     } else {
-                      borderClass = 'border-stone-200 opacity-50 bg-stone-50';
+                      borderClass =
+                        'border-stone-200 dark:border-white/10 opacity-50 bg-stone-50 dark:bg-white/[0.02] text-stone-500 dark:text-zinc-500';
                     }
                   } else if (selectedOption === oidx) {
-                    borderClass = 'border-indigo-600 bg-indigo-50/80 font-bold text-indigo-950';
+                    borderClass =
+                      'border-indigo-500 bg-indigo-50/80 dark:bg-indigo-500/20 font-bold text-indigo-950 dark:text-white';
                   }
 
                   return (
@@ -409,17 +402,17 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
                       className={`w-full text-left p-4 rounded-2xl border text-xs sm:text-sm transition-all flex items-start justify-between gap-3 ${borderClass}`}
                     >
                       <div className="flex items-start gap-3">
-                        <span className="w-5 h-5 rounded-md bg-stone-200/80 text-stone-800 font-bold flex items-center justify-center shrink-0 text-xs">
+                        <span className="w-6 h-6 rounded-lg bg-stone-200/80 dark:bg-white/10 text-stone-800 dark:text-white font-bold flex items-center justify-center shrink-0 text-xs">
                           {String.fromCharCode(65 + oidx)}
                         </span>
                         <span className="mt-0.5">{opt}</span>
                       </div>
 
                       {hasSubmitted && oidx === currentQ.correctAnswer && (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
                       )}
                       {hasSubmitted && selectedOption === oidx && oidx !== currentQ.correctAnswer && (
-                        <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <XCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                       )}
                     </button>
                   );
@@ -428,8 +421,12 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
             ) : (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-stone-700">Your Working & Final Answer:</label>
-                  <span className="text-[11px] text-stone-400">Include intermediate calculations and reasoning</span>
+                  <label className="block text-xs font-bold text-stone-700 dark:text-zinc-300">
+                    Your Working & Final Answer:
+                  </label>
+                  <span className="text-[11px] text-stone-400 dark:text-zinc-500">
+                    Include intermediate calculations and reasoning
+                  </span>
                 </div>
                 <textarea
                   rows={3}
@@ -437,7 +434,7 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
                   placeholder="Enter your solution, calculations, or steps (e.g. Factor out common factor 2x, apply zero product property...)"
                   value={shortAnswerInput}
                   onChange={(e) => setShortAnswerInput(e.target.value)}
-                  className="w-full px-4 py-2.5 text-xs sm:text-sm rounded-xl border border-stone-300 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-4 py-2.5 text-xs sm:text-sm rounded-xl border border-stone-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.04] text-stone-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
             )}
@@ -448,15 +445,15 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
             <div
               className={`p-4 rounded-2xl border text-xs flex items-center justify-between gap-3 ${
                 isCorrect
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                  : 'bg-rose-50 border-rose-300 text-rose-950'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-400/30 text-emerald-950 dark:text-emerald-200'
+                  : 'bg-rose-50 dark:bg-rose-500/15 border-rose-300 dark:border-rose-400/30 text-rose-950 dark:text-rose-200'
               }`}
             >
               <div className="flex items-center gap-2 font-bold">
                 {isCorrect ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 ) : (
-                  <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
+                  <XCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
                 )}
                 <span>
                   {isCorrect
@@ -466,54 +463,50 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
               </div>
               <button
                 onClick={() => setShowMemo(true)}
-                className="font-extrabold underline text-indigo-700 shrink-0"
+                className="font-extrabold underline text-indigo-700 dark:text-cyan-300 shrink-0"
               >
                 View Marking Rubric
               </button>
             </div>
           )}
 
-          {/* AI Marking Detailed Evaluation Result */}
+          {/* AI Marking Result */}
           {aiMarkingResult && (
-            <div className="p-5 sm:p-6 rounded-3xl bg-purple-50/60 border border-purple-200 text-xs space-y-4 shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-purple-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
+            <div className="ios-glass p-5 sm:p-6 rounded-3xl bg-purple-50/60 dark:bg-violet-500/10 border border-purple-200 dark:border-violet-400/30 text-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-purple-100 dark:border-white/10 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <GlassyIcon icon={Sparkles} tone="violet" size="sm" />
                   <div>
-                    <h4 className="font-extrabold text-stone-900 text-sm">AI Examiner Mark & Rubric Evaluation</h4>
-                    <p className="text-[11px] text-purple-700 font-semibold">
+                    <h4 className="font-display font-extrabold text-stone-900 dark:text-white text-sm">
+                      AI Examiner Mark & Rubric Evaluation
+                    </h4>
+                    <p className="text-[11px] text-purple-700 dark:text-violet-300 font-semibold">
                       Evaluated against the South African CAPS memorandum criteria
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="px-3 py-1.5 rounded-xl bg-purple-900 text-white font-mono font-black text-xs">
-                    Score: {aiMarkingResult.awardedMarks} / {aiMarkingResult.totalMarks} Marks (
-                    {Math.round((aiMarkingResult.awardedMarks / aiMarkingResult.totalMarks) * 100)}%)
-                  </span>
-                </div>
+                <span className="px-3 py-1.5 rounded-xl bg-purple-900 dark:bg-violet-600 text-white font-mono font-black text-xs tabular-nums">
+                  Score: {aiMarkingResult.awardedMarks} / {aiMarkingResult.totalMarks} Marks (
+                  {Math.round((aiMarkingResult.awardedMarks / aiMarkingResult.totalMarks) * 100)}%)
+                </span>
               </div>
 
-              {/* Feedback text */}
               <div className="space-y-1">
-                <span className="font-bold text-stone-900">Examiner Evaluation:</span>
-                <p className="text-stone-700 leading-relaxed bg-white/80 p-3 rounded-xl border border-purple-100">
+                <span className="font-bold text-stone-900 dark:text-white">Examiner Evaluation:</span>
+                <p className="text-stone-700 dark:text-zinc-200 leading-relaxed bg-white/80 dark:bg-black/40 p-3 rounded-xl border border-purple-100 dark:border-white/10">
                   {aiMarkingResult.feedback}
                 </p>
               </div>
 
-              {/* Strengths & Improvements */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                 {aiMarkingResult.strengths && aiMarkingResult.strengths.length > 0 && (
-                  <div className="p-3 bg-emerald-50/80 rounded-2xl border border-emerald-200 space-y-1">
-                    <span className="font-bold text-emerald-950 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <div className="p-3 bg-emerald-50/80 dark:bg-emerald-500/10 rounded-2xl border border-emerald-200 dark:border-emerald-400/25 space-y-1">
+                    <span className="font-bold text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       Key Strengths Demonstrated:
                     </span>
-                    <ul className="list-disc list-inside space-y-1 text-emerald-900 font-medium">
+                    <ul className="list-disc list-inside space-y-1 text-emerald-900 dark:text-emerald-100/80 font-medium">
                       {aiMarkingResult.strengths.map((st, sidx) => (
                         <li key={sidx}>{st}</li>
                       ))}
@@ -522,12 +515,12 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
                 )}
 
                 {aiMarkingResult.improvements && aiMarkingResult.improvements.length > 0 && (
-                  <div className="p-3 bg-amber-50/80 rounded-2xl border border-amber-200 space-y-1">
-                    <span className="font-bold text-amber-950 flex items-center gap-1.5">
-                      <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                  <div className="p-3 bg-amber-50/80 dark:bg-amber-500/10 rounded-2xl border border-amber-200 dark:border-amber-400/25 space-y-1">
+                    <span className="font-bold text-amber-950 dark:text-amber-200 flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                       Areas for Improvement:
                     </span>
-                    <ul className="list-disc list-inside space-y-1 text-amber-900 font-medium">
+                    <ul className="list-disc list-inside space-y-1 text-amber-900 dark:text-amber-100/80 font-medium">
                       {aiMarkingResult.improvements.map((imp, iidx) => (
                         <li key={iidx}>{imp}</li>
                       ))}
@@ -536,15 +529,14 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
                 )}
               </div>
 
-              {/* Non-infallibility disclaimer */}
-              <p className="text-[10px] text-stone-500 italic pt-1">
-                * Note: AI marking provides formative educational feedback aligned with CAPS rubrics. Always cross-verify final answers against formal teacher assessments and official memoranda.
+              <p className="text-[10px] text-stone-500 dark:text-zinc-400 italic pt-1">
+                * Note: AI marking provides formative educational feedback aligned with CAPS rubrics.
               </p>
             </div>
           )}
 
           {/* Action Control Buttons */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-stone-100">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-stone-200/80 dark:border-white/10">
             <div className="flex items-center gap-2 flex-wrap">
               {!hasSubmitted ? (
                 <>
@@ -556,7 +548,7 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
                         : !shortAnswerInput.trim())
                     }
                     onClick={handleSubmit}
-                    className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-bold text-xs shadow-sm transition-all"
+                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-40 text-white font-bold text-xs shadow-sm transition-all"
                   >
                     Check Quick Answer
                   </button>
@@ -569,7 +561,7 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
                         : !shortAnswerInput.trim())
                     }
                     onClick={handleAiMark}
-                    className="px-4 py-2.5 rounded-xl bg-purple-700 hover:bg-purple-800 disabled:opacity-40 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all"
+                    className="px-4 py-2.5 rounded-xl bg-purple-700 hover:bg-purple-600 disabled:opacity-40 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all"
                   >
                     {isAiMarking ? (
                       <>
@@ -587,35 +579,32 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
               ) : (
                 <button
                   onClick={handleNext}
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all"
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all"
                 >
                   <span>Next Question</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               )}
 
-              {/* Socratic Hint Button */}
               {currentQ.hints && currentQ.hints.length > 0 && (
                 <button
                   onClick={() => setShowHint(!showHint)}
-                  className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  className="px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-400/30 text-xs font-bold flex items-center gap-1.5 transition-colors"
                 >
-                  <Lightbulb className="w-3.5 h-3.5 text-amber-600" />
+                  <Lightbulb className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>{showHint ? 'Hide Hint' : 'Need a Hint?'}</span>
                 </button>
               )}
 
-              {/* Toggle Memorandum */}
               <button
                 onClick={() => setShowMemo(!showMemo)}
-                className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                className="px-3.5 py-2 rounded-xl bg-stone-100 dark:bg-white/[0.06] hover:bg-stone-200 dark:hover:bg-white/[0.12] text-stone-800 dark:text-zinc-200 border border-stone-200/70 dark:border-white/10 text-xs font-bold flex items-center gap-1.5 transition-colors"
               >
-                <FileCheck className="w-3.5 h-3.5 text-stone-600" />
+                <FileCheck className="w-3.5 h-3.5 text-stone-600 dark:text-zinc-300" />
                 <span>{showMemo ? 'Hide Rubric' : 'Marking Rubric'}</span>
               </button>
             </div>
 
-            {/* AI Tutor Assistant Trigger */}
             <button
               onClick={() => {
                 onNavigate('tutor');
@@ -623,7 +612,7 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
                   onAskAIAboutQuestion(currentQ.questionText, activeSubject.name);
                 }
               }}
-              className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-cyan-300 border border-indigo-200/60 dark:border-indigo-400/25 text-xs font-bold flex items-center gap-1.5 transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
               <span>Ask AI Tutor to Explain</span>
@@ -632,9 +621,9 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
 
           {/* Expandable Socratic Hint Box */}
           {showHint && currentQ.hints && (
-            <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-xs text-amber-950 animate-in fade-in">
-              <div className="flex items-center gap-2 font-bold mb-1 text-amber-900">
-                <Lightbulb className="w-4 h-4 text-amber-600" />
+            <div className="p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-400/30 text-xs text-amber-950 dark:text-amber-100">
+              <div className="flex items-center gap-2 font-bold mb-1 text-amber-900 dark:text-amber-200">
+                <Lightbulb className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 <span>Socratic Clue (Think about this):</span>
               </div>
               <ul className="list-disc list-inside space-y-1 mt-1 font-medium">
@@ -647,31 +636,29 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
 
           {/* Expandable Step-by-Step Marking Rubric Box */}
           {showMemo && (
-            <div className="p-5 rounded-2xl bg-stone-50 border border-stone-200 text-xs text-stone-800 space-y-2 animate-in fade-in">
-              <div className="flex items-center justify-between border-b border-stone-200 pb-2">
-                <span className="font-extrabold text-stone-900 uppercase tracking-wider flex items-center gap-1.5">
-                  <FileCheck className="w-4 h-4 text-indigo-600" />
+            <div className="p-5 rounded-2xl bg-stone-50 dark:bg-black/50 border border-stone-200 dark:border-white/10 text-xs text-stone-800 dark:text-zinc-200 space-y-2">
+              <div className="flex items-center justify-between border-b border-stone-200 dark:border-white/10 pb-2">
+                <span className="font-extrabold text-stone-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+                  <FileCheck className="w-4 h-4 text-indigo-600 dark:text-cyan-400" />
                   <span>Official CAPS Marking Memorandum Solution</span>
                 </span>
-                <span className="font-mono text-indigo-600 font-bold">Total: {currentQ.marks} Marks</span>
+                <span className="font-mono text-indigo-600 dark:text-cyan-300 font-bold">Total: {currentQ.marks} Marks</span>
               </div>
-              <p className="whitespace-pre-line leading-relaxed text-stone-700 font-sans mt-2">
+              <p className="whitespace-pre-line leading-relaxed text-stone-700 dark:text-zinc-300 font-sans mt-2">
                 {currentQ.explanation}
               </p>
             </div>
           )}
-        </div>
+        </motion.div>
       ) : (
-        <div className="bg-white p-12 sm:p-16 rounded-3xl border border-stone-200 text-center shadow-xs max-w-lg mx-auto my-6 space-y-4">
-          <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 mx-auto shadow-2xs">
-            <HelpCircle className="w-8 h-8" />
-          </div>
+        <div className="ios-glass p-12 sm:p-16 rounded-3xl text-center max-w-lg mx-auto my-6 space-y-4">
+          <GlassyIcon icon={HelpCircle} tone="amber" size="xl" className="mx-auto" />
           <div className="space-y-1">
-            <h3 className="text-lg font-extrabold text-stone-900">
-              Oops! Nothing here!
+            <h3 className="font-display text-lg font-extrabold text-stone-900 dark:text-white">
+              No matching questions found
             </h3>
-            <p className="text-xs text-stone-600 leading-relaxed max-w-sm mx-auto">
-              We couldn't find anything matching your filters. Try adjusting your filters to find what you're looking for.
+            <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed max-w-sm mx-auto">
+              Try adjusting your filters to view more CAPS curriculum questions.
             </p>
           </div>
           <div className="pt-2">
@@ -682,7 +669,7 @@ export const PracticeEngine: React.FC<PracticeEngineProps> = ({
                 onClearFilter?.();
                 setCurrentIndex(0);
               }}
-              className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs uppercase tracking-wider shadow-sm transition-transform active:scale-95 inline-flex items-center gap-2"
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold text-xs uppercase tracking-wider shadow-sm transition-transform active:scale-95 inline-flex items-center gap-2"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Clear filters</span>

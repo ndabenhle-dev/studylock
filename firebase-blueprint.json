@@ -1,0 +1,161 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Registered StudyLock user account synced with Firebase Authentication and visible in Google Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full display name of the user."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "User email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "teacher", "parent", "admin"],
+          "description": "Application role; self-registrations default strictly to student."
+        },
+        "providerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Authentication platform provider ID (e.g., google.com, password, github.com, microsoft.com, apple.com)."
+        },
+        "avatar": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional avatar photo URL."
+        },
+        "grade": {
+          "type": "number",
+          "description": "CAPS grade level (10, 11, or 12)."
+        },
+        "province": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "South African province."
+        },
+        "enrolledSubjectIds": {
+          "type": "array",
+          "description": "Enrolled CAPS subject IDs (bounded to max 15 items)."
+        },
+        "streakDays": {
+          "type": "number",
+          "description": "Active study streak in days."
+        },
+        "totalStudyMinutes": {
+          "type": "number",
+          "description": "Total logged study minutes."
+        },
+        "points": {
+          "type": "number",
+          "description": "Total academic reward points."
+        },
+        "emailVerified": {
+          "type": "boolean",
+          "description": "Whether the user email is verified."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "email",
+        "role",
+        "providerId",
+        "grade",
+        "enrolledSubjectIds",
+        "streakDays",
+        "totalStudyMinutes",
+        "points",
+        "emailVerified",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserActivity": {
+      "title": "UserActivity",
+      "description": "Individual study activity or quiz completion record owned by a registered user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activityType": {
+          "type": "string",
+          "enum": ["quiz", "practice", "exam", "focus_session", "note_read"]
+        },
+        "subjectId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "score": {
+          "type": "number"
+        },
+        "durationMinutes": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "activityType", "subjectId", "createdAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Document whose existence grants administrator privileges.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Registered StudyLock user accounts stored in Google Cloud Firestore."
+    },
+    "/users/{userId}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/UserActivity" },
+      "description": "Study activity and assessment records scoped to each user."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Authorized StudyLock administrator markers."
+    }
+  }
+}

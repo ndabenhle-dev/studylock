@@ -1,0 +1,161 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'benhlemhayise29@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'name', 'email', 'role', 'providerId',
+        'grade', 'enrolledSubjectIds', 'streakDays',
+        'totalStudyMinutes', 'points', 'emailVerified',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'name', 'email', 'role', 'providerId',
+        'avatar', 'grade', 'province', 'enrolledSubjectIds',
+        'streakDays', 'totalStudyMinutes', 'points',
+        'emailVerified', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.uid == userId &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+      (isAdmin() || data.email == request.auth.token.email) &&
+      data.role is string && data.role in ['student', 'teacher', 'parent', 'admin'] &&
+      data.providerId is string && data.providerId.size() >= 1 && data.providerId.size() <= 64 &&
+      (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 500)) &&
+      data.grade is number && data.grade in [10, 11, 12] &&
+      (!('province' in data) || (data.province is string && data.province.size() <= 80)) &&
+      data.enrolledSubjectIds is list && data.enrolledSubjectIds.size() <= 15 &&
+      (data.enrolledSubjectIds.size() == 0 || (data.enrolledSubjectIds[0] is string && data.enrolledSubjectIds[0].size() <= 32)) &&
+      data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 3650 &&
+      data.totalStudyMinutes is number && data.totalStudyMinutes >= 0 && data.totalStudyMinutes <= 1000000 &&
+      data.points is number && data.points >= 0 && data.points <= 10000000 &&
+      data.emailVerified is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidUserActivity(data, userId) {
+      return data.keys().hasAll(['uid', 'activityType', 'subjectId', 'createdAt']) &&
+      data.keys().hasOnly(['uid', 'activityType', 'subjectId', 'score', 'durationMinutes', 'createdAt']) &&
+      isValidId(data.uid) &&
+      data.uid == userId &&
+      data.activityType is string && data.activityType in ['quiz', 'practice', 'exam', 'focus_session', 'note_read'] &&
+      isValidId(data.subjectId) && data.subjectId.size() <= 32 &&
+      (!('score' in data) || (data.score is number && data.score >= 0 && data.score <= 1000)) &&
+      (!('durationMinutes' in data) || (data.durationMinutes is number && data.durationMinutes >= 0 && data.durationMinutes <= 1440)) &&
+      data.createdAt is timestamp;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      // PII Isolation: Only owner or verified admin can read individual profiles
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // Secure List Queries: Admins can list all registered users; regular users can only query their own doc
+      allow list: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+
+      // Create: Verified user creates own profile as 'student' (or verified admin creates/syncs)
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isOwner(userId) && (incoming().role == 'student' || isAdmin())) ||
+          isAdmin()
+        );
+
+      // Update: Action-based updates with immutable createdAt and uid
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Admin can update any mutable field including role
+          isAdmin() ||
+          // Tier 2: Owner can update profile preferences/progress but NEVER role
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'avatar', 'grade', 'province', 'enrolledSubjectIds',
+              'streakDays', 'totalStudyMinutes', 'points', 'providerId',
+              'emailVerified', 'updatedAt'
+            ])
+          )
+        );
+
+      // Delete: Admin only
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // --- Subcollection: /users/{userId}/activity/{activityId} ---
+      match /activity/{activityId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(activityId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(activityId) &&
+          isOwner(userId) &&
+          isValidUserActivity(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(userId) && isValidId(activityId);
+      }
+    }
+
+    // --- Collection: /admins/{userId} ---
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- Connection Check Document ---
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+  }
+}

@@ -84,42 +84,42 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     matchedPapers.length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 bg-black/60 backdrop-blur-xs p-4">
-      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-stone-200 overflow-hidden animate-in fade-in zoom-in-95">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 bg-black/70 backdrop-blur-md p-4">
+      <div className="ios-glass-elevated w-full max-w-2xl rounded-3xl overflow-hidden">
         {/* Search Input Bar */}
-        <div className="p-4 border-b border-stone-200 flex items-center gap-3">
-          <Search className="w-5 h-5 text-stone-400 shrink-0" />
+        <div className="p-4 border-b border-stone-200/70 dark:border-white/10 flex items-center gap-3">
+          <Search className="w-5 h-5 text-indigo-500 dark:text-cyan-400 shrink-0" />
           <input
             type="text"
             autoFocus
             placeholder="Search CAPS topics, notes, questions, formulas, or past papers..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full text-sm font-medium bg-transparent focus:outline-hidden text-stone-900 placeholder:text-stone-400"
+            className="w-full text-sm font-medium bg-transparent focus:outline-hidden text-stone-900 dark:text-white placeholder:text-stone-400 dark:placeholder:text-zinc-500"
           />
           {query && (
             <button
               onClick={() => setQuery('')}
-              className="p-1 rounded-md text-stone-400 hover:text-stone-700"
+              className="p-1 rounded-md text-stone-400 dark:text-zinc-400 hover:text-stone-700 dark:hover:text-white"
             >
               <X className="w-4 h-4" />
             </button>
           )}
-          <kbd className="text-[10px] bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded border border-stone-300 font-mono">
+          <kbd className="text-[10px] bg-stone-200/70 dark:bg-white/10 text-stone-500 dark:text-zinc-400 px-2 py-0.5 rounded-md border border-stone-300 dark:border-white/10 font-mono">
             ESC
           </kbd>
         </div>
 
         {/* Results Container */}
-        <div className="max-h-96 overflow-y-auto p-4 space-y-4 divide-y divide-stone-100">
+        <div className="max-h-96 overflow-y-auto p-4 space-y-4 divide-y divide-stone-200/60 dark:divide-white/[0.08]">
           {!cleanQuery ? (
-            <div className="py-8 text-center text-stone-400 text-xs">
-              <p className="font-semibold text-stone-600">Quick Curriculum Search</p>
+            <div className="py-8 text-center text-stone-400 dark:text-zinc-400 text-xs">
+              <p className="font-semibold text-stone-600 dark:text-zinc-200">Quick Curriculum Search</p>
               <p className="mt-1">Try searching for: "Parabola", "Newton", "Mitosis", "Ohm's Law", or "Calculus"</p>
             </div>
           ) : totalResults === 0 ? (
-            <div className="py-8 text-center text-stone-400 text-xs">
-              <p className="font-semibold text-stone-600">No matching CAPS resources found</p>
+            <div className="py-8 text-center text-stone-400 dark:text-zinc-400 text-xs">
+              <p className="font-semibold text-stone-600 dark:text-zinc-200">No matching CAPS resources found</p>
               <p className="mt-1">Check spelling or search for general concepts like "Trig" or "Algebra".</p>
             </div>
           ) : (
@@ -137,16 +137,16 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                           onNavigate('subjects');
                           onClose();
                         }}
-                        className="p-2 rounded-xl hover:bg-indigo-50 cursor-pointer flex items-center justify-between group transition-colors"
+                        className="p-2.5 rounded-xl hover:bg-indigo-500/15 cursor-pointer flex items-center justify-between group transition-colors"
                       >
                         <div className="flex items-center gap-2.5">
-                          <BookOpen className="w-4 h-4 text-indigo-600" />
-                          <span className="text-xs font-bold text-stone-900 group-hover:text-indigo-700">
+                          <BookOpen className="w-4 h-4 text-cyan-400" />
+                          <span className="text-xs font-bold text-stone-900 dark:text-white group-hover:text-indigo-500 dark:group-hover:text-cyan-300">
                             {s.name}
                           </span>
-                          <span className="text-[10px] text-stone-400">({s.code})</span>
+                          <span className="text-[10px] font-mono text-stone-400 dark:text-zinc-500">({s.code})</span>
                         </div>
-                        <ArrowRight className="w-3.5 h-3.5 text-stone-300 group-hover:text-indigo-600" />
+                        <ArrowRight className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-500 group-hover:text-indigo-400" />
                       </div>
                     ))}
                   </div>
@@ -156,7 +156,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               {/* Topics */}
               {matchedTopics.length > 0 && (
                 <div className="pt-3">
-                  <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-2">Curriculum Topics</p>
+                  <p className="text-[10px] font-bold text-stone-400 dark:text-zinc-500 uppercase tracking-wider mb-2">Curriculum Topics</p>
                   <div className="space-y-1">
                     {matchedTopics.map((t) => (
                       <div
@@ -167,18 +167,18 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                           onNavigate('subjects');
                           onClose();
                         }}
-                        className="p-2 rounded-xl hover:bg-indigo-50 cursor-pointer flex items-center justify-between group transition-colors"
+                        className="p-2.5 rounded-xl hover:bg-indigo-500/15 cursor-pointer flex items-center justify-between group transition-colors"
                       >
                         <div className="flex items-center gap-2.5">
-                          <FileText className="w-4 h-4 text-amber-600" />
+                          <FileText className="w-4 h-4 text-amber-400" />
                           <div>
-                            <span className="text-xs font-bold text-stone-900 group-hover:text-indigo-700">
+                            <span className="text-xs font-bold text-stone-900 dark:text-white">
                               {t.title}
                             </span>
-                            <span className="text-[10px] text-stone-400 ml-2">Gr {t.grade} • Term {t.term}</span>
+                            <span className="text-[10px] font-mono text-stone-400 dark:text-zinc-500 ml-2">Gr {t.grade} · Term {t.term}</span>
                           </div>
                         </div>
-                        <ArrowRight className="w-3.5 h-3.5 text-stone-300 group-hover:text-indigo-600" />
+                        <ArrowRight className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-500 group-hover:text-indigo-400" />
                       </div>
                     ))}
                   </div>
@@ -188,7 +188,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               {/* Revision Notes */}
               {matchedNotes.length > 0 && (
                 <div className="pt-3">
-                  <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-2">Revision Notes</p>
+                  <p className="text-[10px] font-bold text-stone-400 dark:text-zinc-500 uppercase tracking-wider mb-2">Revision Notes</p>
                   <div className="space-y-1">
                     {matchedNotes.map((n) => (
                       <div
@@ -198,18 +198,18 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                           onNavigate('notes');
                           onClose();
                         }}
-                        className="p-2 rounded-xl hover:bg-indigo-50 cursor-pointer flex items-center justify-between group transition-colors"
+                        className="p-2.5 rounded-xl hover:bg-indigo-500/15 cursor-pointer flex items-center justify-between group transition-colors"
                       >
                         <div className="flex items-center gap-2.5">
-                          <FileText className="w-4 h-4 text-emerald-600" />
+                          <FileText className="w-4 h-4 text-emerald-400" />
                           <div>
-                            <p className="text-xs font-bold text-stone-900 group-hover:text-indigo-700">
+                            <p className="text-xs font-bold text-stone-900 dark:text-white">
                               {n.title}
                             </p>
-                            <p className="text-[11px] text-stone-500 line-clamp-1">{n.summary}</p>
+                            <p className="text-[11px] text-stone-500 dark:text-zinc-400 line-clamp-1">{n.summary}</p>
                           </div>
                         </div>
-                        <ArrowRight className="w-3.5 h-3.5 text-stone-300 group-hover:text-indigo-600" />
+                        <ArrowRight className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-500 group-hover:text-indigo-400" />
                       </div>
                     ))}
                   </div>
@@ -219,7 +219,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               {/* Questions */}
               {matchedQuestions.length > 0 && (
                 <div className="pt-3">
-                  <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-2">Practice Questions</p>
+                  <p className="text-[10px] font-bold text-stone-400 dark:text-zinc-500 uppercase tracking-wider mb-2">Practice Questions</p>
                   <div className="space-y-1">
                     {matchedQuestions.map((q) => (
                       <div
@@ -229,18 +229,18 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                           onNavigate('practice');
                           onClose();
                         }}
-                        className="p-2 rounded-xl hover:bg-indigo-50 cursor-pointer flex items-center justify-between group transition-colors"
+                        className="p-2.5 rounded-xl hover:bg-indigo-500/15 cursor-pointer flex items-center justify-between group transition-colors"
                       >
                         <div className="flex items-center gap-2.5">
-                          <HelpCircle className="w-4 h-4 text-rose-600" />
+                          <HelpCircle className="w-4 h-4 text-rose-400" />
                           <div>
-                            <p className="text-xs font-bold text-stone-900 line-clamp-1 group-hover:text-indigo-700">
+                            <p className="text-xs font-bold text-stone-900 dark:text-white line-clamp-1">
                               {q.questionText}
                             </p>
-                            <span className="text-[10px] text-stone-400">{q.capsTag}</span>
+                            <span className="text-[10px] text-stone-400 dark:text-zinc-500">{q.capsTag}</span>
                           </div>
                         </div>
-                        <ArrowRight className="w-3.5 h-3.5 text-stone-300 group-hover:text-indigo-600" />
+                        <ArrowRight className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-500 group-hover:text-indigo-400" />
                       </div>
                     ))}
                   </div>
@@ -250,7 +250,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               {/* Past Papers */}
               {matchedPapers.length > 0 && (
                 <div className="pt-3">
-                  <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-2">NSC Past Papers</p>
+                  <p className="text-[10px] font-bold text-stone-400 dark:text-zinc-500 uppercase tracking-wider mb-2">NSC Past Papers</p>
                   <div className="space-y-1">
                     {matchedPapers.map((p) => (
                       <div
@@ -260,15 +260,15 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                           onNavigate('papers');
                           onClose();
                         }}
-                        className="p-2 rounded-xl hover:bg-indigo-50 cursor-pointer flex items-center justify-between group transition-colors"
+                        className="p-2.5 rounded-xl hover:bg-indigo-500/15 cursor-pointer flex items-center justify-between group transition-colors"
                       >
                         <div className="flex items-center gap-2.5">
-                          <Scroll className="w-4 h-4 text-indigo-600" />
-                          <span className="text-xs font-bold text-stone-900 group-hover:text-indigo-700">
+                          <Scroll className="w-4 h-4 text-indigo-400" />
+                          <span className="text-xs font-bold text-stone-900 dark:text-white">
                             {p.title}
                           </span>
                         </div>
-                        <ArrowRight className="w-3.5 h-3.5 text-stone-300 group-hover:text-indigo-600" />
+                        <ArrowRight className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-500 group-hover:text-indigo-400" />
                       </div>
                     ))}
                   </div>
