@@ -32,9 +32,9 @@ import {
 } from '../firebase';
 import { verifyApiAuthSession, ApiAuthSession } from '../services/api';
 import { UserProfile, UserRole, GradeLevel } from '../types';
-import { DEMO_STUDENT, DEMO_TEACHER, DEMO_PARENT, DEMO_ADMIN } from '../data/demoData';
+import { GUEST_USER_PROFILE } from '../data/demoData';
 
-const ADMIN_EMAIL = 'benhlemhayise29@gmail.com';
+const OWNER_ADMIN_EMAIL = 'benhlemhayise29@gmail.com';
 
 interface AuthContextType {
   currentUser: UserProfile;
@@ -42,23 +42,36 @@ interface AuthContextType {
   authReady: boolean;
   currentRole: UserRole;
   isAuthenticated: boolean;
+  isOwnerAdmin: boolean;
   apiSession: ApiAuthSession | null;
   googleAccessToken: string | null;
   cloudSyncStatus: 'idle' | 'syncing' | 'synced' | 'needs_verification' | 'error';
   cloudSyncError: string | null;
   switchRole: (role: UserRole) => void;
   login: (email: string, password?: string) => Promise<void>;
-  register: (name: string, email: string, grade?: GradeLevel, password?: string) => Promise<{ needsVerification: boolean }>;
-  signInWithPlatform: (platform: AuthPlatformId, grade?: GradeLevel) => Promise<void>;
+  register: (
+    name: string,
+    email: string,
+    grade?: GradeLevel,
+    password?: string,
+    country?: string
+  ) => Promise<{ needsVerification: boolean; user: User }>;
+  signInWithPlatform: (
+    platform: AuthPlatformId,
+    grade?: GradeLevel,
+    country?: string
+  ) => Promise<User>;
   connectGmailWithGoogle: () => Promise<string | null>;
   clearGmailSession: () => void;
   sendPasswordReset: (email: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   refreshVerificationStatus: () => Promise<boolean>;
+  refreshProfileFromCloud: () => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
   completeOnboarding: (data: {
     grade: GradeLevel;
+    country: string;
     province: string;
     enrolledSubjectIds: string[];
     targetMarks: Record<string, number>;
@@ -77,7 +90,7 @@ function mapFirebaseAuthError(error: any, platformName?: string): Error {
   if (code === 'auth/operation-not-allowed') {
     const label = platformName || 'This sign-in platform';
     return new Error(
-      `${label} sign-in is not enabled yet in Firebase Console. Open Firebase Console -> Authentication -> Sign-in method to enable ${label}.`
+      `${label} sign-in is not currently enabled. Please use another supported platform or Email/Password.`
     );
   }
   if (code === 'auth/popup-closed-by-user') {
@@ -126,12 +139,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   >('idle');
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
   const [pendingGrade, setPendingGrade] = useState<GradeLevel>(10);
+  const [pendingCountry, setPendingCountry] = useState<string>('Global');
 
-  const [currentUser, setCurrentUser] = useState<UserProfile>(() => {
-    const saved = localStorage.getItem('studylock_user');
-    return saved ? JSON.parse(saved) : DEMO_STUDENT;
-  });
-
+  const [currentUser, setCurrentUser] = useState<UserProfile>(GUEST_USER_PROFILE);
   const [previewRole, setPreviewRole] = useState<UserRole | null>(null);
 
   const [isOnboarded, setIsOnboarded] = useState<boolean>(() => {
@@ -140,15 +150,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   useEffect(() => {
-    localStorage.setItem('studylock_user', JSON.stringify(currentUser));
-  }, [currentUser]);
-
-  useEffect(() => {
     localStorage.setItem('studylock_onboarded', JSON.stringify(isOnboarded));
   }, [isOnboarded]);
 
+  const isOwnerAdmin = Boolean(
+    firebaseUser &&
+      firebaseUser.emailVerified &&
+      firebaseUser.email?.toLowerCase() === OWNER_ADMIN_EMAIL
+  );
+
   const syncUserToFirestore = useCallback(
-    async (fbUser: User, overrideGrade?: GradeLevel) => {
+    async (fbUser: User, overrideGrade?: GradeLevel, overrideCountry?: string) => {
       const uid = fbUser.uid;
       const email = clampString(fbUser.email || '', 200);
       const providerId = clampString(fbUser.providerData?.[0]?.providerId || 'password', 64);
@@ -156,17 +168,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         fbUser.displayName || (email ? email.split('@')[0] : 'StudyLock Learner'),
         120
       );
-      const isBootstrapAdmin = email.toLowerCase() === ADMIN_EMAIL && fbUser.emailVerified;
+      const isBootstrapAdmin = email.toLowerCase() === OWNER_ADMIN_EMAIL && fbUser.emailVerified;
+      const chosenCountry = clampString(overrideCountry || pendingCountry || 'Global', 80) || 'Global';
+      const resolvedGrade: GradeLevel = [10, 11, 12].includes(Number(overrideGrade || pendingGrade))
+        ? ((overrideGrade || pendingGrade) as GradeLevel)
+        : 10;
 
-      // Always reflect authenticated Firebase identity in client state immediately
       const baseProfile: UserProfile = {
-        ...DEMO_STUDENT,
+        ...GUEST_USER_PROFILE,
         id: uid,
         name: displayName || 'StudyLock Learner',
         email,
         role: isBootstrapAdmin ? 'admin' : 'student',
         avatar: fbUser.photoURL || undefined,
-        grade: overrideGrade || currentUser.grade || 10,
+        grade: resolvedGrade,
+        country: chosenCountry,
+        subscriptionTier: isBootstrapAdmin ? 'ultimate' : 'free',
         providerId,
         emailVerified: fbUser.emailVerified,
         createdAt: new Date().toISOString(),
@@ -175,7 +192,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!fbUser.emailVerified) {
         setCurrentUser(baseProfile);
         setCloudSyncStatus('needs_verification');
-        setCloudSyncError('Verify your email address to sync your profile to Google Cloud Firestore.');
+        setCloudSyncError('Verify your email address to sync your registration to Google Cloud.');
         return;
       }
 
@@ -189,18 +206,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const snap = await getDoc(userRef);
 
         if (!snap.exists()) {
-          const validGrade: GradeLevel = [10, 11, 12].includes(Number(overrideGrade || pendingGrade))
-            ? ((overrideGrade || pendingGrade) as GradeLevel)
-            : 10;
-
           const newDoc: Record<string, any> = {
             uid,
             name: displayName || 'StudyLock Learner',
             email,
             role: isBootstrapAdmin ? 'admin' : 'student',
             providerId,
-            grade: validGrade,
-            province: 'Gauteng',
+            grade: resolvedGrade,
+            country: chosenCountry.length >= 2 ? chosenCountry : 'Global',
+            province: chosenCountry === 'South Africa' ? 'Gauteng' : '',
+            subscriptionTier: isBootstrapAdmin ? 'ultimate' : 'free',
             enrolledSubjectIds: ['math', 'lfsc', 'phsc', 'eng', 'lo', 'cat'],
             streakDays: 1,
             totalStudyMinutes: 0,
@@ -222,8 +237,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           setCurrentUser({
             ...baseProfile,
-            grade: validGrade,
-            province: 'Gauteng',
+            grade: resolvedGrade,
+            country: newDoc.country,
+            province: newDoc.province,
+            subscriptionTier: newDoc.subscriptionTier,
             enrolledSubjectIds: newDoc.enrolledSubjectIds,
             streakDays: 1,
             totalStudyMinutes: 0,
@@ -241,6 +258,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (fbUser.photoURL && fbUser.photoURL.length <= 500 && fbUser.photoURL !== data.avatar) {
             updateFields.avatar = fbUser.photoURL;
           }
+          if (overrideCountry && overrideCountry.trim().length >= 2 && overrideCountry !== data.country) {
+            updateFields.country = clampString(overrideCountry, 80);
+          }
 
           try {
             await updateDoc(userRef, updateFields);
@@ -255,18 +275,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               ? data.createdAt
               : new Date().toISOString();
 
+          const tier =
+            data.subscriptionTier === 'ultimate' || data.subscriptionTier === 'advanced'
+              ? data.subscriptionTier
+              : isBootstrapAdmin
+              ? 'ultimate'
+              : 'free';
+
           setCurrentUser({
-            ...DEMO_STUDENT,
+            ...GUEST_USER_PROFILE,
             id: uid,
             name: data.name || displayName,
             email: data.email || email,
             role: isBootstrapAdmin ? 'admin' : (data.role as UserRole) || 'student',
             avatar: data.avatar || fbUser.photoURL || undefined,
             grade: ([10, 11, 12].includes(data.grade) ? data.grade : 10) as GradeLevel,
-            province: data.province || 'Gauteng',
+            country: updateFields.country || data.country || 'Global',
+            province: data.province || '',
+            subscriptionTier: tier,
             enrolledSubjectIds: Array.isArray(data.enrolledSubjectIds)
               ? data.enrolledSubjectIds
-              : DEMO_STUDENT.enrolledSubjectIds,
+              : GUEST_USER_PROFILE.enrolledSubjectIds,
             streakDays: typeof data.streakDays === 'number' ? data.streakDays : 1,
             totalStudyMinutes: typeof data.totalStudyMinutes === 'number' ? data.totalStudyMinutes : 0,
             points: typeof data.points === 'number' ? data.points : 100,
@@ -282,7 +311,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.error('User Firestore sync error:', err);
       }
     },
-    [currentUser.grade, pendingGrade]
+    [pendingCountry, pendingGrade]
   );
 
   useEffect(() => {
@@ -298,6 +327,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearGoogleAccessToken();
         setGoogleAccessTokenState(null);
         setApiSession(null);
+        setCurrentUser(GUEST_USER_PROFILE);
         setCloudSyncStatus('idle');
         setCloudSyncError(null);
       }
@@ -309,14 +339,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [syncUserToFirestore]);
 
   const switchRole = (role: UserRole) => {
-    if (firebaseUser) {
-      setPreviewRole(role);
-      return;
-    }
-    if (role === 'student') setCurrentUser(DEMO_STUDENT);
-    else if (role === 'teacher') setCurrentUser(DEMO_TEACHER);
-    else if (role === 'parent') setCurrentUser(DEMO_PARENT);
-    else if (role === 'admin') setCurrentUser(DEMO_ADMIN);
+    if (!isOwnerAdmin) return;
+    setPreviewRole(role);
   };
 
   const login = async (email: string, password?: string) => {
@@ -334,26 +358,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     name: string,
     email: string,
     grade: GradeLevel = 10,
-    password?: string
-  ): Promise<{ needsVerification: boolean }> => {
+    password?: string,
+    country: string = 'Global'
+  ): Promise<{ needsVerification: boolean; user: User }> => {
     if (!password || password.length < 6) {
       throw new Error('Please choose a password with at least 6 characters.');
     }
     setPendingGrade(grade);
+    setPendingCountry(country || 'Global');
     try {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       const cleanName = clampString(name || 'StudyLock Learner', 120);
       await updateFirebaseProfile(cred.user, { displayName: cleanName });
       await sendEmailVerification(cred.user);
       setIsOnboarded(false);
-      return { needsVerification: !cred.user.emailVerified };
+      return { needsVerification: !cred.user.emailVerified, user: cred.user };
     } catch (err) {
       throw mapFirebaseAuthError(err, 'Email/Password');
     }
   };
 
-  const signInWithPlatform = async (platform: AuthPlatformId, grade: GradeLevel = 10) => {
+  const signInWithPlatform = async (
+    platform: AuthPlatformId,
+    grade: GradeLevel = 10,
+    country?: string
+  ): Promise<User> => {
     setPendingGrade(grade);
+    if (country) setPendingCountry(country);
     try {
       const provider = createAuthProvider(platform);
       const result = await signInWithPopup(auth, provider);
@@ -363,9 +394,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setGoogleAccessToken(token);
         setGoogleAccessTokenState(token);
       }
-      await syncUserToFirestore(result.user, grade);
+      await syncUserToFirestore(result.user, grade, country);
       const session = await verifyApiAuthSession();
       setApiSession(session);
+      return result.user;
     } catch (err) {
       throw mapFirebaseAuthError(err, PLATFORM_LABELS[platform]);
     }
@@ -420,20 +452,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return false;
   };
 
+  const refreshProfileFromCloud = useCallback(async () => {
+    if (auth.currentUser) {
+      await syncUserToFirestore(auth.currentUser);
+    }
+  }, [syncUserToFirestore]);
+
   const logout = async () => {
     await signOut(auth);
     clearGoogleAccessToken();
     setGoogleAccessTokenState(null);
     setPreviewRole(null);
     setApiSession(null);
-    setCurrentUser(DEMO_STUDENT);
+    setCurrentUser(GUEST_USER_PROFILE);
     localStorage.removeItem('studylock_user');
   };
 
   const updateProfile = async (updates: Partial<UserProfile>) => {
+    if (!firebaseUser) return;
     setCurrentUser((prev) => ({ ...prev, ...updates }));
 
-    if (firebaseUser && firebaseUser.emailVerified) {
+    if (firebaseUser.emailVerified) {
       const userPath = `users/${firebaseUser.uid}`;
       const userRef = doc(db, 'users', firebaseUser.uid);
       const allowedUpdates: Record<string, any> = {
@@ -449,7 +488,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (updates.grade && [10, 11, 12].includes(updates.grade)) {
         allowedUpdates.grade = updates.grade;
       }
-      if (typeof updates.province === 'string' && updates.province.trim()) {
+      if (typeof updates.country === 'string' && updates.country.trim().length >= 2) {
+        allowedUpdates.country = clampString(updates.country, 80);
+      }
+      if (typeof updates.province === 'string') {
         allowedUpdates.province = clampString(updates.province, 80);
       }
       if (Array.isArray(updates.enrolledSubjectIds)) {
@@ -477,12 +519,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const completeOnboarding = async (data: {
     grade: GradeLevel;
+    country: string;
     province: string;
     enrolledSubjectIds: string[];
     targetMarks: Record<string, number>;
   }) => {
     await updateProfile({
       grade: data.grade,
+      country: data.country,
       province: data.province,
       enrolledSubjectIds: data.enrolledSubjectIds,
       targetMarks: data.targetMarks,
@@ -490,7 +534,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsOnboarded(true);
   };
 
-  const effectiveRole: UserRole = previewRole || currentUser.role;
+  const effectiveRole: UserRole =
+    isOwnerAdmin && previewRole ? previewRole : isOwnerAdmin ? 'admin' : currentUser.role;
 
   return (
     <AuthContext.Provider
@@ -500,6 +545,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authReady,
         currentRole: effectiveRole,
         isAuthenticated: Boolean(firebaseUser),
+        isOwnerAdmin,
         apiSession,
         googleAccessToken,
         cloudSyncStatus,
@@ -513,6 +559,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendPasswordReset,
         resendVerificationEmail,
         refreshVerificationStatus,
+        refreshProfileFromCloud,
         logout,
         updateProfile,
         completeOnboarding,

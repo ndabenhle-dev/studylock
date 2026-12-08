@@ -3,7 +3,7 @@ import { motion, HTMLMotionProps } from 'motion/react';
 
 export const IOS_SPRING = {
   type: 'spring' as const,
-  stiffness: 420,
+  stiffness: 400,
   damping: 30,
   mass: 0.85,
 };
@@ -11,7 +11,12 @@ export const IOS_SPRING = {
 export const IOS_SNAPPY = {
   type: 'spring' as const,
   stiffness: 520,
-  damping: 28,
+  damping: 30,
+};
+
+export const IOS_FLUID = {
+  duration: 0.34,
+  ease: [0.22, 1, 0.36, 1] as const,
 };
 
 export const AmbientMeshBackground: React.FC = () => (
@@ -47,10 +52,10 @@ export const LiquidCard: React.FC<LiquidCardProps> = ({
 }) => {
   return (
     <motion.div
-      whileHover={hoverLift ? { y: -3, scale: 1.005 } : undefined}
+      whileHover={hoverLift ? { y: -4, scale: 1.008 } : undefined}
       whileTap={props.onClick ? { scale: 0.985 } : undefined}
       transition={IOS_SPRING}
-      className={`ios-glass rounded-3xl transition-colors duration-200 ${className}`}
+      className={`ios-glass ios-card-glow rounded-3xl transition-colors duration-200 will-change-transform ${className}`}
       {...props}
     >
       {children}
@@ -86,7 +91,7 @@ export const StaggerItem: React.FC<{
 }> = ({ children, className = '' }) => (
   <motion.div
     variants={{
-      hidden: { opacity: 0, y: 14, scale: 0.98 },
+      hidden: { opacity: 0, y: 16, scale: 0.975 },
       visible: {
         opacity: 1,
         y: 0,
@@ -107,10 +112,10 @@ export const ViewTransition: React.FC<{
 }> = ({ viewKey, children, className = '' }) => (
   <motion.div
     key={viewKey}
-    initial={{ opacity: 0, y: 10, scale: 0.99 }}
+    initial={{ opacity: 0, y: 12, scale: 0.992 }}
     animate={{ opacity: 1, y: 0, scale: 1 }}
-    exit={{ opacity: 0, y: -6, scale: 0.99 }}
-    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+    exit={{ opacity: 0, y: -8, scale: 0.992 }}
+    transition={IOS_FLUID}
     className={className}
   >
     {children}

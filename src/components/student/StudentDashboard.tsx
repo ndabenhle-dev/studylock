@@ -128,7 +128,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 Grade {currentUser.grade || 10} CAPS
               </span>
               <span className="text-stone-500 dark:text-zinc-400">
-                {currentUser.province || 'Gauteng'}
+                {currentUser.country || currentUser.province || 'Global'}
               </span>
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-stone-900 dark:text-white">
@@ -294,35 +294,46 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             </div>
           </LiquidCard>
 
-          {/* Diagnostic Alert */}
-          <div className="ios-glass rounded-3xl p-5 border-amber-500/30 bg-amber-500/[0.08] flex items-start gap-3.5">
-            <GlassyIcon tone="amber" size="sm" interactive={false}>
-              <AlertTriangle className="w-4 h-4" />
-            </GlassyIcon>
-            <div className="flex-1">
-              <h4 className="text-xs font-extrabold text-amber-950 dark:text-amber-200">
-                Study Diagnostic Alert: Target Revision Needed
-              </h4>
-              <p className="text-xs text-amber-900/90 dark:text-zinc-300 mt-1 leading-relaxed">
-                Based on your recent quiz attempts, reviewing <strong>Parabola Turning Points</strong> and{' '}
-                <strong>Ohm’s Law Series vs Parallel circuits</strong> offers the fastest mark gains.
-              </p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => onNavigate('notes')}
-                  className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-xl text-xs font-extrabold transition-colors"
-                >
-                  Revise Topics Now
-                </button>
-                <button
-                  onClick={() => onNavigate('tutor')}
-                  className="px-3.5 py-1.5 ios-glass rounded-xl text-xs font-bold text-stone-900 dark:text-white"
-                >
-                  Ask AI Tutor
-                </button>
+          {/* Diagnostic Insight (Derived from real quiz attempts) */}
+          {(() => {
+            const lowAttempt = [...quizAttempts]
+              .sort((a, b) => a.percentage - b.percentage)
+              .find((a) => a.percentage < 75);
+            const lowSub = lowAttempt ? subjects.find((s) => s.id === lowAttempt.subjectId) : null;
+            return (
+              <div className="ios-glass rounded-3xl p-5 border-amber-500/30 bg-amber-500/[0.08] flex items-start gap-3.5">
+                <GlassyIcon tone="amber" size="sm" interactive={false}>
+                  <AlertTriangle className="w-4 h-4" />
+                </GlassyIcon>
+                <div className="flex-1">
+                  <h4 className="text-xs font-extrabold text-amber-950 dark:text-amber-200">
+                    {lowSub
+                      ? `Focus Recommendation: ${lowSub.name} (${lowAttempt?.percentage}%)`
+                      : 'Keep Momentum Going with Targeted Revision'}
+                  </h4>
+                  <p className="text-xs text-amber-900/90 dark:text-zinc-300 mt-1 leading-relaxed">
+                    {lowSub
+                      ? `Your latest ${lowSub.name} quiz scored ${lowAttempt?.percentage}%. Reviewing the revision notes and asking the AI Tutor for step-by-step hints will strengthen this subject fastest.`
+                      : 'Take a timed diagnostic quiz or ask the AI Tutor to walk through challenging past-paper problems to sharpen exam speed.'}
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => onNavigate('notes')}
+                      className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-xl text-xs font-extrabold transition-colors"
+                    >
+                      Revise Notes Now
+                    </button>
+                    <button
+                      onClick={() => onNavigate('tutor')}
+                      className="px-3.5 py-1.5 ios-glass rounded-xl text-xs font-bold text-stone-900 dark:text-white"
+                    >
+                      Ask AI Tutor
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            );
+          })()}
         </div>
 
         {/* Right 1 Col: Study Planner & Recent Quizzes */}

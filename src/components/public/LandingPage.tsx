@@ -23,6 +23,7 @@ import {
   StaggerContainer,
   StaggerItem,
 } from '../common/MotionPrimitives';
+import { useAuth } from '../../context/AuthContext';
 
 interface LandingPageProps {
   onNavigate: (view: string) => void;
@@ -46,6 +47,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenAuth,
   onOpenFocusLock,
 }) => {
+  const { isAuthenticated } = useAuth();
   const [heroGrade, setHeroGrade] = useState<10 | 11 | 12>(12);
 
   const learningLoop: {
@@ -121,7 +123,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             >
               <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl ios-glass text-xs font-bold text-indigo-700 dark:text-indigo-200">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>South Africa’s Grades 10–12 CAPS & NSC Workspace</span>
+                <span>Global Grades 10–12 STEM & CAPS Workspace</span>
               </div>
 
               <h1
@@ -136,30 +138,43 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </h1>
 
               <p className="text-sm sm:text-base text-stone-600 dark:text-zinc-400 max-w-xl leading-relaxed">
-                Curriculum-aligned CAPS notes, NSC past papers with official memorandums, adaptive practice banks, and a 24/7 Gemini AI Study Tutor inside one distraction-free dark glass cockpit.
+                Structured study notes, past papers with full marking memorandums, adaptive practice banks, and a 24/7 Gemini AI Study Tutor built for learners worldwide.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <motion.button
-                  whileHover={{ scale: 1.03, y: -1 }}
-                  whileTap={{ scale: 0.96 }}
-                  transition={IOS_SPRING}
-                  onClick={() => onNavigate('dashboard')}
-                  className="sheen-hover px-6 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 text-white font-extrabold text-sm shadow-[0_14px_34px_-8px_rgba(99,102,241,0.75)] border border-indigo-400/35 flex items-center gap-2"
-                >
-                  <span>Open Student Workspace</span>
-                  <ArrowRight className="w-4 h-4" />
-                </motion.button>
+                {isAuthenticated ? (
+                  <motion.button
+                    whileHover={{ scale: 1.03, y: -1 }}
+                    whileTap={{ scale: 0.96 }}
+                    transition={IOS_SPRING}
+                    onClick={() => onNavigate('dashboard')}
+                    className="sheen-hover px-6 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 text-white font-extrabold text-sm shadow-[0_14px_34px_-8px_rgba(99,102,241,0.75)] border border-indigo-400/35 flex items-center gap-2"
+                  >
+                    <span>Open Student Workspace</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </motion.button>
+                ) : (
+                  <motion.button
+                    whileHover={{ scale: 1.03, y: -1 }}
+                    whileTap={{ scale: 0.96 }}
+                    transition={IOS_SPRING}
+                    onClick={onOpenAuth}
+                    className="sheen-hover px-6 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 text-white font-extrabold text-sm shadow-[0_14px_34px_-8px_rgba(99,102,241,0.75)] border border-indigo-400/35 flex items-center gap-2"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Create Free Account</span>
+                  </motion.button>
+                )}
 
                 <motion.button
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.96 }}
                   transition={IOS_SPRING}
-                  onClick={onOpenAuth}
+                  onClick={() => onNavigate('pricing')}
                   className="px-6 py-3.5 rounded-2xl ios-glass hover:border-indigo-400/40 text-stone-800 dark:text-white font-bold text-sm flex items-center gap-2 transition-colors"
                 >
-                  <ShieldCheck className="w-4 h-4 text-cyan-400" />
-                  <span>Create Free Account</span>
+                  <span>View Global Plans</span>
+                  <ArrowRight className="w-4 h-4 text-cyan-400" />
                 </motion.button>
               </div>
 
@@ -208,10 +223,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </GlassyIcon>
                     <div>
                       <p className="text-xs font-extrabold text-stone-900 dark:text-white">
-                        Focus Lock Active
+                        Focus Timer Engine
                       </p>
                       <p className="text-[10px] font-mono text-stone-500 dark:text-zinc-400">
-                        45:00 Deep Session
+                        25 / 45 / 60 min Deep Study
                       </p>
                     </div>
                   </div>
@@ -257,7 +272,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         Mathematics P1
                       </p>
                       <p className="text-[10px] font-mono text-cyan-600 dark:text-cyan-400 mt-0.5">
-                        Gr {heroGrade} · 84% Avg
+                        Gr {heroGrade} · Notes & Formulas
                       </p>
                     </div>
                   </motion.button>
@@ -276,7 +291,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         Physical Sciences
                       </p>
                       <p className="text-[10px] font-mono text-amber-600 dark:text-amber-400 mt-0.5">
-                        Gr {heroGrade} · 12 Streak
+                        Gr {heroGrade} · Practice Bank
                       </p>
                     </div>
                   </motion.button>
@@ -300,10 +315,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <motion.button
                     whileHover={{ scale: 1.04 }}
                     whileTap={{ scale: 0.95 }}
-                    onClick={() => (onOpenFocusLock ? onOpenFocusLock() : onNavigate('dashboard'))}
+                    onClick={() => (onOpenFocusLock ? onOpenFocusLock() : onNavigate('notes'))}
                     className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white text-[11px] font-extrabold shadow-[0_6px_18px_-4px_rgba(244,63,94,0.6)]"
                   >
-                    Launch Lock
+                    Start Focus Timer
                   </motion.button>
                 </div>
               </div>
@@ -538,19 +553,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             />
             <div className="relative z-10 space-y-4">
               <h2 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-stone-900 dark:text-white">
-                Ready to Master Your CAPS Examinations?
+                Ready to Lock In Your Exam Preparation?
               </h2>
               <p className="text-stone-600 dark:text-zinc-400 text-sm max-w-xl mx-auto">
-                Step into your tests with clarity, timed practice, and distraction-free focus.
+                Step into your assessments with structured notes, timed practice, and distraction-free focus anywhere in the world.
               </p>
               <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <motion.button
                   whileHover={{ scale: 1.03 }}
                   whileTap={{ scale: 0.96 }}
-                  onClick={() => onNavigate('dashboard')}
+                  onClick={() => (isAuthenticated ? onNavigate('dashboard') : onOpenAuth())}
                   className="sheen-hover w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-rose-500 text-white font-black text-sm shadow-[0_12px_30px_-8px_rgba(245,158,11,0.6)]"
                 >
-                  Open StudyLock Dashboard
+                  {isAuthenticated ? 'Open StudyLock Dashboard' : 'Create Free Account'}
                 </motion.button>
                 <motion.button
                   whileHover={{ scale: 1.02 }}
@@ -558,7 +573,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   onClick={() => onNavigate('pricing')}
                   className="w-full sm:w-auto px-8 py-3.5 rounded-2xl ios-glass text-stone-900 dark:text-white font-bold text-sm"
                 >
-                  View ZAR Plans
+                  View Global Plans
                 </motion.button>
               </div>
             </div>

@@ -23,8 +23,8 @@ interface AdminDashboardProps {
   onNavigate: (view: string) => void;
 }
 
-export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
-  const { currentRole, switchRole } = useAuth();
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) => {
+  const { isOwnerAdmin } = useAuth();
   const {
     subjects,
     topics,
@@ -101,23 +101,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     marks: 4,
   });
 
-  if (currentRole !== 'admin') {
+  if (!isOwnerAdmin) {
     return (
       <div className="ios-glass-elevated p-8 sm:p-12 rounded-3xl max-w-xl mx-auto text-center space-y-4 my-8">
         <GlassyIcon icon={ShieldAlert} tone="amber" size="xl" className="mx-auto" />
         <h2 className="font-display text-xl font-black text-stone-900 dark:text-white">
-          Administrator Access Required
+          Owner Administrator Access Required
         </h2>
         <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed">
-          You are currently logged in with the <strong>{currentRole.toUpperCase()}</strong> role.
-          The Curriculum Management System (CMS) is restricted to platform administrators.
+          This Cloud Console & Curriculum Management area is restricted strictly to the verified platform owner.
         </p>
         <div className="pt-2">
           <button
-            onClick={() => switchRole('admin')}
-            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-xs shadow-xs transition-all"
+            onClick={() => onNavigate('landing')}
+            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold text-xs shadow-xs transition-all"
           >
-            Switch to Admin Demo Account
+            Return Home
           </button>
         </div>
       </div>
@@ -239,7 +238,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   };
 
   const tabs: { id: 'users' | 'overview' | 'subjects' | 'topics' | 'notes' | 'questions'; label: string; icon?: React.ReactNode }[] = [
-    { id: 'users', label: 'Google Cloud Users', icon: <Users className="w-3.5 h-3.5" /> },
+    { id: 'users', label: 'Cloud Directory & Payments', icon: <Users className="w-3.5 h-3.5" /> },
     { id: 'overview', label: 'Overview & Health' },
     { id: 'subjects', label: `Subjects (${subjects.length})` },
     { id: 'topics', label: `Topics (${topics.length})` },
@@ -257,17 +256,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         <div>
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider">
-              Educational CMS
+              Owner Cloud Console
             </span>
             <span className="px-2 py-0.5 rounded-md bg-stone-900 dark:bg-white/15 text-white font-bold text-[10px]">
-              Admin Role Active
+              Verified Owner
             </span>
           </div>
           <h1 className="font-display text-2xl font-black text-stone-900 dark:text-white mt-1">
-            StudyLock Curriculum Admin
+            StudyLock Owner Console & CMS
           </h1>
           <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
-            Manage CAPS subjects, topics, revision notes, and question banks with live synchronization.
+            Inspect registered clients, manage global subscription payments, inquiries, and curriculum assets.
           </p>
         </div>
 

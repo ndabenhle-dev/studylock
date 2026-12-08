@@ -23,6 +23,7 @@ import {
   Mail,
   Sun,
   Moon,
+  CreditCard,
 } from 'lucide-react';
 import { UserRole } from '../../types';
 
@@ -31,7 +32,7 @@ interface NavbarProps {
   onNavigate: (view: string) => void;
   onOpenSearch: () => void;
   onOpenFocusLock: () => void;
-  onOpenAuth: () => void;
+  onOpenAuth: (mode?: 'login' | 'register') => void;
   onToggleSidebar?: () => void;
 }
 
@@ -47,7 +48,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     currentUser,
     currentRole,
     isAuthenticated,
-    apiSession,
+    isOwnerAdmin,
     cloudSyncStatus,
     switchRole,
     logout,
@@ -62,14 +63,15 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const roles: { role: UserRole; label: string; icon: React.ReactNode }[] = [
-    { role: 'student', label: 'Student View', icon: <GraduationCap className="w-4 h-4 text-indigo-400" /> },
-    { role: 'teacher', label: 'Teacher View', icon: <Users className="w-4 h-4 text-emerald-400" /> },
-    { role: 'parent', label: 'Parent View', icon: <User className="w-4 h-4 text-amber-400" /> },
-    { role: 'admin', label: 'Admin & Cloud Users', icon: <Shield className="w-4 h-4 text-rose-400" /> },
+  const ownerRoles: { role: UserRole; label: string; icon: React.ReactNode }[] = [
+    { role: 'admin', label: 'Owner Cloud Console', icon: <Shield className="w-4 h-4 text-rose-400" /> },
+    { role: 'student', label: 'Student Workspace', icon: <GraduationCap className="w-4 h-4 text-indigo-400" /> },
+    { role: 'teacher', label: 'Educator Workspace', icon: <Users className="w-4 h-4 text-emerald-400" /> },
+    { role: 'parent', label: 'Guardian Overview', icon: <User className="w-4 h-4 text-amber-400" /> },
   ];
 
   const handleRoleSelect = (role: UserRole) => {
+    if (!isOwnerAdmin) return;
     switchRole(role);
     setShowRoleMenu(false);
     if (role === 'student') onNavigate('dashboard');
@@ -84,7 +86,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'landing', label: 'Home' },
     { id: 'features', label: 'Features' },
     { id: 'pricing', label: 'Pricing' },
-    { id: 'about', label: 'About CAPS' },
+    { id: 'about', label: 'Curriculum' },
     { id: 'contact', label: 'Contact' },
   ];
 
@@ -199,7 +201,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             whileTap={{ scale: 0.9, rotate: 12 }}
             onClick={toggleTheme}
             className="p-2 rounded-xl bg-stone-200/70 dark:bg-white/[0.06] hover:bg-stone-200 dark:hover:bg-white/[0.12] border border-stone-300/60 dark:border-white/[0.08] text-stone-700 dark:text-amber-300 transition-colors"
-            title={isDark ? 'Switch to Light Mode' : 'Switch to Dangerous Dark Mode'}
+            title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             aria-label="Toggle theme"
           >
             <AnimatePresence mode="wait" initial={false}>
@@ -222,14 +224,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             whileTap={{ scale: 0.95 }}
             onClick={onOpenFocusLock}
             className="sheen-hover flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-zinc-900 to-zinc-800 dark:from-rose-600/90 dark:to-amber-600/90 text-white border border-white/15 shadow-[0_6px_18px_-4px_rgba(244,63,94,0.45)] transition-all whitespace-nowrap shrink-0"
-            title="Engage StudyLock Focus Engine"
+            title="Open StudyLock Focus Timer"
           >
             <Lock className="w-3.5 h-3.5 text-amber-300" />
             <span className="hidden sm:inline">Focus Lock</span>
           </motion.button>
 
-          {/* Streak Counter */}
-          {currentRole === 'student' && (
+          {/* Streak Counter (Only when signed in) */}
+          {isAuthenticated && currentRole === 'student' && (
             <div
               className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 rounded-xl text-xs font-extrabold tabular-nums whitespace-nowrap shrink-0"
               title={`${currentUser.streakDays} Day Study Streak`}
@@ -239,131 +241,133 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           )}
 
-          {/* Notifications Menu */}
-          <div className="relative">
-            <button
-              onClick={() => {
-                setShowNotifMenu(!showNotifMenu);
-                setShowRoleMenu(false);
-                setShowUserMenu(false);
-              }}
-              className="relative p-2 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-white bg-stone-200/60 dark:bg-white/[0.06] hover:bg-stone-200 dark:hover:bg-white/[0.12] border border-stone-300/60 dark:border-white/[0.08] rounded-xl transition-colors"
-              aria-label="Notifications"
-            >
-              <Bell className="w-4 h-4" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-rose-500 rounded-full ring-2 ring-white dark:ring-[#0B0D14]" />
-              )}
-            </button>
+          {/* Notifications Menu (Only when signed in) */}
+          {isAuthenticated && (
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setShowNotifMenu(!showNotifMenu);
+                  setShowRoleMenu(false);
+                  setShowUserMenu(false);
+                }}
+                className="relative p-2 text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-white bg-stone-200/60 dark:bg-white/[0.06] hover:bg-stone-200 dark:hover:bg-white/[0.12] border border-stone-300/60 dark:border-white/[0.08] rounded-xl transition-colors"
+                aria-label="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-rose-500 rounded-full ring-2 ring-white dark:ring-[#0B0D14]" />
+                )}
+              </button>
 
-            <AnimatePresence>
-              {showNotifMenu && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6, scale: 0.96 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-                  className="absolute right-0 mt-2 w-80 ios-glass-elevated rounded-2xl py-2 z-50 overflow-hidden"
-                >
-                  <div className="flex items-center justify-between px-4 py-2.5 border-b border-stone-200/70 dark:border-white/10">
-                    <span className="text-xs font-extrabold text-stone-900 dark:text-white">Notifications</span>
-                    <button
-                      onClick={markAllNotificationsRead}
-                      className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
-                    >
-                      Mark all read
-                    </button>
-                  </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-stone-200/60 dark:divide-white/[0.06]">
-                    {notifications.map((n) => (
-                      <div
-                        key={n.id}
-                        onClick={() => markNotificationRead(n.id)}
-                        className={`p-3.5 text-xs cursor-pointer hover:bg-stone-100/70 dark:hover:bg-white/[0.05] transition-colors ${
-                          !n.read ? 'bg-indigo-500/10 font-medium' : 'text-stone-600 dark:text-zinc-400'
+              <AnimatePresence>
+                {showNotifMenu && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                    transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+                    className="absolute right-0 mt-2 w-80 ios-glass-elevated rounded-2xl py-2 z-50 overflow-hidden"
+                  >
+                    <div className="flex items-center justify-between px-4 py-2.5 border-b border-stone-200/70 dark:border-white/10">
+                      <span className="text-xs font-extrabold text-stone-900 dark:text-white">Notifications</span>
+                      <button
+                        onClick={markAllNotificationsRead}
+                        className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                      >
+                        Mark all read
+                      </button>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto divide-y divide-stone-200/60 dark:divide-white/[0.06]">
+                      {notifications.map((n) => (
+                        <div
+                          key={n.id}
+                          onClick={() => markNotificationRead(n.id)}
+                          className={`p-3.5 text-xs cursor-pointer hover:bg-stone-100/70 dark:hover:bg-white/[0.05] transition-colors ${
+                            !n.read ? 'bg-indigo-500/10 font-medium' : 'text-stone-600 dark:text-zinc-400'
+                          }`}
+                        >
+                          <p className="font-bold text-stone-900 dark:text-zinc-100">{n.title}</p>
+                          <p className="text-stone-600 dark:text-zinc-400 mt-0.5">{n.message}</p>
+                          <span className="text-[10px] text-stone-400 dark:text-zinc-500 mt-1 block">{n.timestamp}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
+          {/* Owner-Only Console Switcher (Strictly hidden from all regular users) */}
+          {isOwnerAdmin && (
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setShowRoleMenu(!showRoleMenu);
+                  setShowNotifMenu(false);
+                  setShowUserMenu(false);
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-rose-400/35 bg-rose-500/15 hover:bg-rose-500/25 text-xs font-bold text-rose-700 dark:text-rose-200 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Shield className="w-3.5 h-3.5 text-rose-400" />
+                <span className="capitalize hidden sm:inline">{currentRole}</span>
+                <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+              </button>
+
+              <AnimatePresence>
+                {showRoleMenu && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                    transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+                    className="absolute right-0 mt-2 w-64 ios-glass-elevated rounded-2xl py-1.5 z-50 overflow-hidden"
+                  >
+                    <div className="px-3.5 py-2 border-b border-stone-200/70 dark:border-white/10">
+                      <p className="text-[10px] font-black text-rose-500 dark:text-rose-400 uppercase tracking-wider">
+                        Owner Console Switch
+                      </p>
+                    </div>
+                    {ownerRoles.map((r) => (
+                      <button
+                        key={r.role}
+                        onClick={() => handleRoleSelect(r.role)}
+                        className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between hover:bg-stone-100/70 dark:hover:bg-white/[0.06] transition-colors ${
+                          currentRole === r.role
+                            ? 'bg-indigo-500/15 font-bold text-indigo-700 dark:text-indigo-300'
+                            : 'text-stone-700 dark:text-zinc-300'
                         }`}
                       >
-                        <p className="font-bold text-stone-900 dark:text-zinc-100">{n.title}</p>
-                        <p className="text-stone-600 dark:text-zinc-400 mt-0.5">{n.message}</p>
-                        <span className="text-[10px] text-stone-400 dark:text-zinc-500 mt-1 block">{n.timestamp}</span>
-                      </div>
+                        <div className="flex items-center gap-2.5">
+                          {r.icon}
+                          <span>{r.label}</span>
+                        </div>
+                        {currentRole === r.role && <span className="text-xs text-indigo-400">✓</span>}
+                      </button>
                     ))}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Role Switcher */}
-          <div className="relative">
-            <button
-              onClick={() => {
-                setShowRoleMenu(!showRoleMenu);
-                setShowNotifMenu(false);
-                setShowUserMenu(false);
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-stone-300/70 dark:border-white/[0.1] bg-white/80 dark:bg-white/[0.06] hover:bg-stone-100 dark:hover:bg-white/[0.12] text-xs font-bold text-stone-800 dark:text-zinc-200 transition-colors whitespace-nowrap shrink-0"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
-              <span className="capitalize hidden sm:inline">{currentRole}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-stone-400 dark:text-zinc-400" />
-            </button>
-
-            <AnimatePresence>
-              {showRoleMenu && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6, scale: 0.96 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-                  className="absolute right-0 mt-2 w-64 ios-glass-elevated rounded-2xl py-1.5 z-50 overflow-hidden"
-                >
-                  <div className="px-3.5 py-2 border-b border-stone-200/70 dark:border-white/10">
-                    <p className="text-[10px] font-black text-stone-400 dark:text-zinc-500 uppercase tracking-wider">
-                      Role Workspace
-                    </p>
-                  </div>
-                  {roles.map((r) => (
-                    <button
-                      key={r.role}
-                      onClick={() => handleRoleSelect(r.role)}
-                      className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between hover:bg-stone-100/70 dark:hover:bg-white/[0.06] transition-colors ${
-                        currentRole === r.role
-                          ? 'bg-indigo-500/15 font-bold text-indigo-700 dark:text-indigo-300'
-                          : 'text-stone-700 dark:text-zinc-300'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        {r.icon}
-                        <span>{r.label}</span>
-                      </div>
-                      {currentRole === r.role && <span className="text-xs text-indigo-400">✓</span>}
-                    </button>
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
 
           {/* Auth Sign In / Authenticated Account Menu */}
           {!isAuthenticated ? (
             <div className="flex items-center gap-1.5">
               <button
-                onClick={onOpenAuth}
+                onClick={() => onOpenAuth('login')}
                 className="px-3 py-1.5 text-xs font-bold rounded-xl border border-stone-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.06] hover:bg-stone-100 dark:hover:bg-white/[0.12] text-stone-800 dark:text-white transition-colors whitespace-nowrap shrink-0"
               >
                 Sign In
               </button>
-              {isPublicPage && (
-                <motion.button
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.96 }}
-                  onClick={() => onNavigate('dashboard')}
-                  className="hidden sm:inline-flex sheen-hover px-3.5 py-1.5 text-xs font-extrabold rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 text-white shadow-[0_8px_22px_-6px_rgba(99,102,241,0.7)] transition-all whitespace-nowrap shrink-0"
-                >
-                  Launch App
-                </motion.button>
-              )}
+              <motion.button
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.96 }}
+                onClick={() => onOpenAuth('register')}
+                className="hidden sm:inline-flex sheen-hover px-3.5 py-1.5 text-xs font-extrabold rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 text-white shadow-[0_8px_22px_-6px_rgba(99,102,241,0.7)] transition-all whitespace-nowrap shrink-0"
+              >
+                Create Account
+              </motion.button>
             </div>
           ) : (
             <div className="flex items-center gap-2 relative">
@@ -384,10 +388,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                   setShowRoleMenu(false);
                 }}
                 className="flex items-center gap-2 p-1 pr-2.5 text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-white/[0.1] rounded-xl border border-stone-200/90 dark:border-white/[0.1] bg-white/70 dark:bg-white/[0.05] transition-colors"
-                title="Account & API Auth Status"
+                title="Account Menu"
               >
                 <UserAvatar src={currentUser.avatar} name={currentUser.name} sizeClass="w-6 h-6" />
-                <span className="hidden md:inline text-xs font-bold max-w-[100px] truncate">
+                <span className="hidden md:inline text-xs font-bold max-w-[110px] truncate">
                   {currentUser.name}
                 </span>
                 <span
@@ -398,7 +402,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                       ? 'bg-amber-400'
                       : 'bg-indigo-400'
                   }`}
-                  title={`Google Cloud sync: ${cloudSyncStatus}`}
                 />
               </button>
 
@@ -417,33 +420,40 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </p>
                       <p className="text-[11px] text-stone-500 dark:text-zinc-400 truncate">{currentUser.email}</p>
                       <div className="flex items-center gap-1.5 pt-1 flex-wrap text-[10px] font-bold">
-                        <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/25">
-                          {currentUser.providerId || 'firebase'}
+                        <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/25 uppercase">
+                          {currentUser.subscriptionTier} Plan
                         </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-md ${
-                            apiSession?.authenticated
-                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/25'
-                              : 'bg-stone-200 dark:bg-white/10 text-stone-600 dark:text-zinc-300'
-                          }`}
-                        >
-                          {apiSession?.authenticated ? 'API Auth Verified' : 'Session Active'}
-                        </span>
+                        {currentUser.country && (
+                          <span className="px-2 py-0.5 rounded-md bg-stone-200/80 dark:bg-white/10 text-stone-700 dark:text-zinc-300">
+                            {currentUser.country}
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    {currentUser.role === 'admin' && (
+                    {isOwnerAdmin && (
                       <button
                         onClick={() => {
                           setShowUserMenu(false);
                           onNavigate('admin');
                         }}
-                        className="w-full text-left px-4 py-2.5 text-xs font-bold text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/10 flex items-center gap-2.5"
+                        className="w-full text-left px-4 py-2.5 text-xs font-bold text-rose-600 dark:text-rose-300 hover:bg-rose-500/10 flex items-center gap-2.5"
                       >
                         <Shield className="w-3.5 h-3.5" />
-                        <span>Google Cloud User Directory</span>
+                        <span>Owner Cloud & Payments Console</span>
                       </button>
                     )}
+
+                    <button
+                      onClick={() => {
+                        setShowUserMenu(false);
+                        onNavigate('pricing');
+                      }}
+                      className="w-full text-left px-4 py-2.5 text-xs text-stone-700 dark:text-zinc-200 hover:bg-stone-100/70 dark:hover:bg-white/[0.06] flex items-center gap-2.5"
+                    >
+                      <CreditCard className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Plans & Billing</span>
+                    </button>
 
                     <button
                       onClick={() => {
@@ -459,12 +469,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <button
                       onClick={() => {
                         setShowUserMenu(false);
-                        onOpenAuth();
+                        onOpenAuth('login');
                       }}
                       className="w-full text-left px-4 py-2.5 text-xs text-stone-700 dark:text-zinc-200 hover:bg-stone-100/70 dark:hover:bg-white/[0.06] flex items-center gap-2.5"
                     >
                       <User className="w-3.5 h-3.5 text-zinc-400" />
-                      <span>Switch Account / Platform</span>
+                      <span>Switch Account</span>
                     </button>
 
                     <button
@@ -506,16 +516,26 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="xl:hidden mt-2 max-w-[1600px] mx-auto ios-glass-elevated rounded-2xl p-3 space-y-2"
           >
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-bold">
-              {[
-                { id: 'dashboard', label: 'Dashboard', tone: 'indigo' as const },
-                { id: 'subjects', label: 'Subjects', tone: 'cyan' as const },
-                { id: 'notes', label: 'Revision Notes', tone: 'emerald' as const },
-                { id: 'practice', label: 'Practice Bank', tone: 'amber' as const },
-                { id: 'quizzes', label: 'Quizzes', tone: 'rose' as const },
-                { id: 'papers', label: 'Past Papers', tone: 'blue' as const },
-                { id: 'gmail', label: 'Study Mail', tone: 'teal' as const },
-                { id: 'tutor', label: 'AI Tutor', tone: 'violet' as const },
-              ].map((item) => (
+              {(isAuthenticated
+                ? [
+                    { id: 'dashboard', label: 'Dashboard', tone: 'indigo' as const },
+                    { id: 'subjects', label: 'Subjects', tone: 'cyan' as const },
+                    { id: 'notes', label: 'Revision Notes', tone: 'emerald' as const },
+                    { id: 'practice', label: 'Practice Bank', tone: 'amber' as const },
+                    { id: 'quizzes', label: 'Quizzes', tone: 'rose' as const },
+                    { id: 'papers', label: 'Past Papers', tone: 'blue' as const },
+                    { id: 'pricing', label: 'Plans & Billing', tone: 'teal' as const },
+                    { id: 'tutor', label: 'AI Tutor', tone: 'violet' as const },
+                  ]
+                : [
+                    { id: 'landing', label: 'Home', tone: 'indigo' as const },
+                    { id: 'features', label: 'Features', tone: 'cyan' as const },
+                    { id: 'pricing', label: 'Global Pricing', tone: 'emerald' as const },
+                    { id: 'about', label: 'Curriculum', tone: 'amber' as const },
+                    { id: 'contact', label: 'Contact', tone: 'rose' as const },
+                    { id: 'notes', label: 'Explore Notes', tone: 'blue' as const },
+                  ]
+              ).map((item) => (
                 <button
                   key={item.id}
                   onClick={() => {

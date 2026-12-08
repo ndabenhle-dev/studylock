@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   Calculator,
   Dna,
@@ -7,6 +7,10 @@ import {
   BookOpen,
   HeartHandshake,
   Laptop,
+  Lock,
+  ShieldAlert,
+  CheckCircle2,
+  X,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { StudyProvider, useStudy } from './context/StudyContext';
@@ -15,8 +19,10 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import {
   AmbientMeshBackground,
   ViewTransition,
+  IOS_SPRING,
 } from './components/common/MotionPrimitives';
 import { GlassyIcon, GlassTone } from './components/common/GlassyIcon';
+import { verifyCheckoutReturn } from './services/payments';
 
 // Layout
 import { Navbar } from './components/layout/Navbar';
@@ -51,7 +57,7 @@ import { StudyPlannerView } from './components/student/StudyPlannerView';
 import { AITutorView } from './components/student/AITutorView';
 import { GmailView } from './components/student/GmailView';
 
-// Role Dashboards
+// Role Dashboards (Owner & Authorized roles only)
 import { TeacherDashboard } from './components/teacher/TeacherDashboard';
 import { ParentDashboard } from './components/parent/ParentDashboard';
 import { AdminDashboard } from './components/admin/AdminDashboard';
@@ -81,9 +87,22 @@ function getSubjectVisual(id?: string): { tone: GlassTone; icon: React.ReactNode
   }
 }
 
+const AUTH_REQUIRED_VIEWS = [
+  'dashboard',
+  'grades',
+  'analytics',
+  'planner',
+  'homework',
+  'create',
+  'tutor',
+  'gmail',
+];
+
 function AppContent() {
   const {
     isAuthenticated,
+    isOwnerAdmin,
+    firebaseUser,
     currentUser,
     cloudSyncStatus,
     resendVerificationEmail,
@@ -99,7 +118,6 @@ function AppContent() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [viewingSubjectDetailId, setViewingSubjectDetailId] = useState<string | null>(null);
 
-  // Modals state
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
@@ -107,12 +125,46 @@ function AppContent() {
   const [isFocusLockOpen, setIsFocusLockOpen] = useState(false);
   const [isEditSubjectsOpen, setIsEditSubjectsOpen] = useState(false);
 
-  // Cross-view parameters for AI Tutor pre-prompting
-  const [tutorContext, setTutorContext] = useState<{ topic?: string; subject?: string }>({});
+  const [checkoutBanner, setCheckoutBanner] = useState<{
+    type: 'success' | 'cancelled';
+    message: string;
+  } | null>(null);
 
-  // Past Paper Intelligence routing parameters
+  const [tutorContext, setTutorContext] = useState<{ topic?: string; subject?: string }>({});
   const [activeSimulatorPaperId, setActiveSimulatorPaperId] = useState<string | undefined>();
   const [activePracticeFilter, setActivePracticeFilter] = useState<TopicPracticeFilter | undefined>();
+
+  // Handle Stripe Checkout Return URL query parameters cleanly
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const checkoutState = params.get('checkout');
+    const sessionId = params.get('session_id');
+    const orderId = params.get('order_id');
+
+    if (checkoutState === 'cancelled') {
+      setCheckoutBanner({
+        type: 'cancelled',
+        message: 'Checkout was cancelled. Your registration details are saved under Plans & Billing.',
+      });
+      setCurrentView('pricing');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (checkoutState === 'success' && sessionId && firebaseUser) {
+      verifyCheckoutReturn(sessionId, orderId)
+        .then((res) => {
+          setCheckoutBanner({
+            type: res.verified ? 'success' : 'cancelled',
+            message: res.verified
+              ? `Payment verified for order ${res.orderId || orderId || ''}. Recorded in Google Cloud!`
+              : 'Checkout completed and awaiting final confirmation.',
+          });
+          setCurrentView('pricing');
+          window.history.replaceState({}, document.title, window.location.pathname);
+        })
+        .catch(() => {
+          // Leave params or notify politely
+        });
+    }
+  }, [firebaseUser]);
 
   // Keyboard shortcut listener for Cmd+K
   useEffect(() => {
@@ -129,12 +181,20 @@ function AppContent() {
   const publicViews = ['landing', 'features', 'pricing', 'about', 'contact'];
   const isPublic = publicViews.includes(currentView);
 
-  const handleOpenAuth = (mode: 'login' | 'register') => {
+  const handleOpenAuth = (mode: 'login' | 'register' = 'login') => {
     setAuthMode(mode);
     setIsAuthModalOpen(true);
   };
 
   const handleNavigate = (view: string) => {
+    if (view === 'admin' && !isOwnerAdmin) {
+      setCurrentView('landing');
+      return;
+    }
+    if ((view === 'teacher' || view === 'parent') && !isOwnerAdmin && currentUser.role !== view) {
+      setCurrentView('landing');
+      return;
+    }
     if (view === 'subjects') {
       setViewingSubjectDetailId(null);
     }
@@ -158,6 +218,56 @@ function AppContent() {
 
   const transitionVisual = getSubjectVisual(transitionSubject?.id);
 
+  const renderAuthGate = () => (
+    <div className="ios-glass-elevated rounded-3xl p-8 sm:p-12 max-w-lg mx-auto my-10 text-center space-y-5">
+      <GlassyIcon icon={Lock} tone="indigo" size="xl" className="mx-auto" />
+      <div className="space-y-2">
+        <h2 className="font-display text-2xl font-black text-stone-900 dark:text-white">
+          Sign in to access your StudyLock workspace
+        </h2>
+        <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed max-w-md mx-auto">
+          Create a free account or sign in with Google, Apple, Microsoft, or Email to save your grades, focus streak, study planner, and use the Gemini AI Tutor.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <motion.button
+          whileHover={{ scale: 1.03 }}
+          whileTap={{ scale: 0.96 }}
+          onClick={() => handleOpenAuth('register')}
+          className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-extrabold text-xs shadow-[0_10px_24px_-6px_rgba(99,102,241,0.65)]"
+        >
+          Create Free Account
+        </motion.button>
+        <button
+          onClick={() => handleOpenAuth('login')}
+          className="px-6 py-2.5 rounded-xl ios-glass text-stone-800 dark:text-white font-bold text-xs"
+        >
+          Sign In
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderRestrictedGate = () => (
+    <div className="ios-glass-elevated rounded-3xl p-8 sm:p-12 max-w-lg mx-auto my-10 text-center space-y-4">
+      <GlassyIcon icon={ShieldAlert} tone="amber" size="xl" className="mx-auto" />
+      <h2 className="font-display text-xl font-black text-stone-900 dark:text-white">
+        Restricted Area
+      </h2>
+      <p className="text-xs text-stone-600 dark:text-zinc-400">
+        This management console is private and restricted to the verified StudyLock owner account.
+      </p>
+      <button
+        onClick={() => handleNavigate('landing')}
+        className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs"
+      >
+        Return Home
+      </button>
+    </div>
+  );
+
+  const requiresAuth = !isAuthenticated && AUTH_REQUIRED_VIEWS.includes(currentView);
+
   return (
     <div className="min-h-screen relative flex flex-col font-sans bg-[#F6F7FB] dark:bg-[#050509] text-stone-900 dark:text-zinc-100 selection:bg-indigo-500/30 selection:text-indigo-200 transition-colors duration-300">
       <AmbientMeshBackground />
@@ -166,7 +276,7 @@ function AppContent() {
       <Navbar
         currentView={currentView}
         onNavigate={handleNavigate}
-        onOpenAuth={() => handleOpenAuth('login')}
+        onOpenAuth={(mode) => handleOpenAuth(mode || 'login')}
         onOpenSearch={() => setIsSearchOpen(true)}
         onOpenFocusLock={() => setIsFocusLockOpen(true)}
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
@@ -176,7 +286,7 @@ function AppContent() {
         <div className="relative z-30 bg-amber-50/90 dark:bg-amber-950/50 backdrop-blur-xl border-b border-amber-200 dark:border-amber-500/25 px-4 py-2 text-xs text-amber-900 dark:text-amber-200">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
             <span>
-              Verify your email address (<strong>{currentUser.email}</strong>) to sync your registration to Google Cloud Firestore.
+              Verify your email address (<strong>{currentUser.email}</strong>) to sync your registration and purchases to Google Cloud.
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -196,6 +306,30 @@ function AppContent() {
         </div>
       )}
 
+      {checkoutBanner && (
+        <div
+          className={`relative z-30 px-4 py-2.5 text-xs border-b backdrop-blur-xl ${
+            checkoutBanner.type === 'success'
+              ? 'bg-emerald-50/90 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-200'
+              : 'bg-amber-50/90 dark:bg-amber-950/50 border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200'
+          }`}
+        >
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2 font-semibold">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{checkoutBanner.message}</span>
+            </span>
+            <button
+              onClick={() => setCheckoutBanner(null)}
+              className="p-1 rounded-lg hover:bg-black/10 dark:hover:bg-white/10"
+              aria-label="Dismiss payment notice"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Body */}
       <div className="relative z-10 flex-1 flex flex-col">
         {isPublic ? (
@@ -210,13 +344,13 @@ function AppContent() {
                   />
                 )}
                 {currentView === 'features' && (
-                  <FeaturesPage onNavigate={handleNavigate} />
+                  <FeaturesPage onNavigate={handleNavigate} onOpenAuth={() => handleOpenAuth('register')} />
                 )}
                 {currentView === 'pricing' && (
-                  <PricingPage onNavigate={handleNavigate} />
+                  <PricingPage onNavigate={handleNavigate} onOpenAuth={() => handleOpenAuth('register')} />
                 )}
                 {currentView === 'about' && (
-                  <AboutPage onNavigate={handleNavigate} />
+                  <AboutPage onNavigate={handleNavigate} onOpenAuth={() => handleOpenAuth('register')} />
                 )}
                 {currentView === 'contact' && (
                   <ContactPage onNavigate={handleNavigate} />
@@ -236,7 +370,6 @@ function AppContent() {
             />
 
             <main className="flex-1 min-w-0 relative">
-              {/* FULL-PANE SUBJECT TRANSITION OVERLAY */}
               <AnimatePresence>
                 {isSwitchingSubject && (
                   <motion.div
@@ -251,7 +384,7 @@ function AppContent() {
                       initial={{ scale: 0.92, y: 12 }}
                       animate={{ scale: 1, y: 0 }}
                       exit={{ scale: 0.95, opacity: 0 }}
-                      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                      transition={IOS_SPRING}
                       className="ios-glass-elevated rounded-3xl p-8 max-w-sm w-full flex flex-col items-center text-center space-y-4"
                     >
                       <GlassyIcon tone={transitionVisual.tone} size="xl" interactive={false}>
@@ -285,139 +418,153 @@ function AppContent() {
                 )}
               </AnimatePresence>
 
-              {/* View routing with iOS spring transition */}
               <AnimatePresence mode="wait">
-                <ViewTransition viewKey={`${currentView}-${viewingSubjectDetailId || ''}`}>
-                  {currentView === 'dashboard' && (
-                    <StudentDashboard
-                      onNavigate={handleNavigate}
-                      onOpenFocusLock={() => setIsFocusLockOpen(true)}
-                    />
-                  )}
+                <ViewTransition viewKey={`${currentView}-${viewingSubjectDetailId || ''}-${requiresAuth ? 'gate' : 'ok'}`}>
+                  {requiresAuth ? (
+                    renderAuthGate()
+                  ) : (
+                    <>
+                      {currentView === 'dashboard' && (
+                        <StudentDashboard
+                          onNavigate={handleNavigate}
+                          onOpenFocusLock={() => setIsFocusLockOpen(true)}
+                        />
+                      )}
 
-                  {currentView === 'subjects' &&
-                    (viewingSubjectDetailId ? (
-                      <SubjectDetailView
-                        subjectId={viewingSubjectDetailId}
-                        onBack={() => setViewingSubjectDetailId(null)}
-                        onNavigate={handleNavigate}
-                      />
-                    ) : (
-                      <SubjectsExplorer
-                        onSelectSubject={(subId) => {
-                          setSelectedSubjectId(subId);
-                          handleNavigate('notes');
-                        }}
-                        onViewDetails={(subId) => {
-                          setViewingSubjectDetailId(subId);
-                        }}
-                      />
-                    ))}
+                      {currentView === 'subjects' &&
+                        (viewingSubjectDetailId ? (
+                          <SubjectDetailView
+                            subjectId={viewingSubjectDetailId}
+                            onBack={() => setViewingSubjectDetailId(null)}
+                            onNavigate={handleNavigate}
+                          />
+                        ) : (
+                          <SubjectsExplorer
+                            onSelectSubject={(subId) => {
+                              setSelectedSubjectId(subId);
+                              handleNavigate('notes');
+                            }}
+                            onViewDetails={(subId) => {
+                              setViewingSubjectDetailId(subId);
+                            }}
+                          />
+                        ))}
 
-                  {currentView === 'notes' && (
-                    <SimpleStudyNotesView
-                      onNavigate={handleNavigate}
-                      onTakeQuiz={() => handleNavigate('quizzes')}
-                      onAskAI={handleAskAIAboutQuestion}
-                    />
-                  )}
+                      {currentView === 'notes' && (
+                        <SimpleStudyNotesView
+                          onNavigate={handleNavigate}
+                          onTakeQuiz={() => handleNavigate('quizzes')}
+                          onAskAI={handleAskAIAboutQuestion}
+                        />
+                      )}
 
-                  {currentView === 'practice' && (
-                    <PracticeEngine
-                      onNavigate={handleNavigate}
-                      onAskAIAboutQuestion={handleAskAIAboutQuestion}
-                      initialFilter={activePracticeFilter}
-                      onClearFilter={() => setActivePracticeFilter(undefined)}
-                    />
-                  )}
+                      {currentView === 'practice' && (
+                        <PracticeEngine
+                          onNavigate={handleNavigate}
+                          onAskAIAboutQuestion={handleAskAIAboutQuestion}
+                          initialFilter={activePracticeFilter}
+                          onClearFilter={() => setActivePracticeFilter(undefined)}
+                        />
+                      )}
 
-                  {currentView === 'quizzes' && (
-                    <QuizEngine onNavigate={handleNavigate} />
-                  )}
+                      {currentView === 'quizzes' && (
+                        <QuizEngine onNavigate={handleNavigate} />
+                      )}
 
-                  {currentView === 'flashcards' && (
-                    <FlashcardsDeck onNavigate={handleNavigate} />
-                  )}
+                      {currentView === 'flashcards' && (
+                        <FlashcardsDeck onNavigate={handleNavigate} />
+                      )}
 
-                  {currentView === 'papers' && (
-                    <PastPapersLibrary
-                      onNavigate={handleNavigate}
-                      onLaunchExam={(paperId) => {
-                        setActiveSimulatorPaperId(paperId);
-                        handleNavigate('simulator');
-                      }}
-                      onLaunchTopicPractice={(filter) => {
-                        setActivePracticeFilter(filter);
-                        handleNavigate('practice');
-                      }}
-                      onAskAIAboutQuestion={handleAskAIAboutQuestion}
-                    />
-                  )}
+                      {currentView === 'papers' && (
+                        <PastPapersLibrary
+                          onNavigate={handleNavigate}
+                          onLaunchExam={(paperId) => {
+                            setActiveSimulatorPaperId(paperId);
+                            handleNavigate('simulator');
+                          }}
+                          onLaunchTopicPractice={(filter) => {
+                            setActivePracticeFilter(filter);
+                            handleNavigate('practice');
+                          }}
+                          onAskAIAboutQuestion={handleAskAIAboutQuestion}
+                        />
+                      )}
 
-                  {currentView === 'simulator' && (
-                    <ExamSimulator
-                      onNavigate={handleNavigate}
-                      initialPaperId={activeSimulatorPaperId}
-                      onBackToLibrary={() => handleNavigate('papers')}
-                    />
-                  )}
+                      {currentView === 'simulator' && (
+                        <ExamSimulator
+                          onNavigate={handleNavigate}
+                          initialPaperId={activeSimulatorPaperId}
+                          onBackToLibrary={() => handleNavigate('papers')}
+                        />
+                      )}
 
-                  {currentView === 'labs' && (
-                    <VirtualLabView onNavigate={handleNavigate} />
-                  )}
+                      {currentView === 'labs' && (
+                        <VirtualLabView onNavigate={handleNavigate} />
+                      )}
 
-                  {currentView === 'cheatsheets' && (
-                    <CheatSheetsView onNavigate={handleNavigate} />
-                  )}
+                      {currentView === 'cheatsheets' && (
+                        <CheatSheetsView onNavigate={handleNavigate} />
+                      )}
 
-                  {currentView === 'grades' && (
-                    <GradeTrackerView onNavigate={handleNavigate} />
-                  )}
+                      {currentView === 'grades' && (
+                        <GradeTrackerView onNavigate={handleNavigate} />
+                      )}
 
-                  {currentView === 'analytics' && (
-                    <AnalyticsView
-                      onNavigate={handleNavigate}
-                      onAskAIAboutTopic={handleAskAIAboutTopic}
-                    />
-                  )}
+                      {currentView === 'analytics' && (
+                        <AnalyticsView
+                          onNavigate={handleNavigate}
+                          onAskAIAboutTopic={handleAskAIAboutTopic}
+                        />
+                      )}
 
-                  {currentView === 'planner' && (
-                    <StudyPlannerView
-                      onNavigate={handleNavigate}
-                      onOpenFocusLock={() => setIsFocusLockOpen(true)}
-                    />
-                  )}
+                      {currentView === 'planner' && (
+                        <StudyPlannerView
+                          onNavigate={handleNavigate}
+                          onOpenFocusLock={() => setIsFocusLockOpen(true)}
+                        />
+                      )}
 
-                  {currentView === 'tutor' && (
-                    <AITutorView
-                      initialTopic={tutorContext.topic}
-                      initialSubject={tutorContext.subject}
-                    />
-                  )}
+                      {currentView === 'tutor' && (
+                        <AITutorView
+                          initialTopic={tutorContext.topic}
+                          initialSubject={tutorContext.subject}
+                        />
+                      )}
 
-                  {currentView === 'create' && (
-                    <CreateYourOwnView
-                      onNavigate={handleNavigate}
-                      onLaunchCustomQuiz={() => handleNavigate('quizzes')}
-                    />
-                  )}
+                      {currentView === 'create' && (
+                        <CreateYourOwnView
+                          onNavigate={handleNavigate}
+                          onLaunchCustomQuiz={() => handleNavigate('quizzes')}
+                        />
+                      )}
 
-                  {currentView === 'homework' && (
-                    <HomeworkView onNavigate={handleNavigate} />
-                  )}
+                      {currentView === 'gmail' && <GmailView />}
 
-                  {currentView === 'gmail' && <GmailView />}
+                      {currentView === 'homework' && (
+                        <HomeworkView onNavigate={handleNavigate} />
+                      )}
 
-                  {currentView === 'teacher' && (
-                    <TeacherDashboard onNavigate={handleNavigate} />
-                  )}
+                      {currentView === 'teacher' &&
+                        (isOwnerAdmin || currentUser.role === 'teacher' ? (
+                          <TeacherDashboard onNavigate={handleNavigate} />
+                        ) : (
+                          renderRestrictedGate()
+                        ))}
 
-                  {currentView === 'parent' && (
-                    <ParentDashboard onNavigate={handleNavigate} />
-                  )}
+                      {currentView === 'parent' &&
+                        (isOwnerAdmin || currentUser.role === 'parent' ? (
+                          <ParentDashboard onNavigate={handleNavigate} />
+                        ) : (
+                          renderRestrictedGate()
+                        ))}
 
-                  {currentView === 'admin' && (
-                    <AdminDashboard onNavigate={handleNavigate} />
+                      {currentView === 'admin' &&
+                        (isOwnerAdmin ? (
+                          <AdminDashboard onNavigate={handleNavigate} />
+                        ) : (
+                          renderRestrictedGate()
+                        ))}
+                    </>
                   )}
                 </ViewTransition>
               </AnimatePresence>
@@ -426,10 +573,8 @@ function AppContent() {
         )}
       </div>
 
-      {/* Global Footer */}
-      <Footer onNavigate={handleNavigate} />
+      <Footer onNavigate={handleNavigate} onOpenFocusLock={() => setIsFocusLockOpen(true)} />
 
-      {/* Global Modals */}
       <AuthModal
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
@@ -463,13 +608,15 @@ function AppContent() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <ThemeProvider>
-        <AuthProvider>
-          <StudyProvider>
-            <AppContent />
-          </StudyProvider>
-        </AuthProvider>
-      </ThemeProvider>
+      <MotionConfig reducedMotion="user">
+        <ThemeProvider>
+          <AuthProvider>
+            <StudyProvider>
+              <AppContent />
+            </StudyProvider>
+          </AuthProvider>
+        </ThemeProvider>
+      </MotionConfig>
     </ErrorBoundary>
   );
 }

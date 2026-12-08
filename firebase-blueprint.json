@@ -41,16 +41,26 @@
         },
         "grade": {
           "type": "number",
-          "description": "CAPS grade level (10, 11, or 12)."
+          "description": "Grade level (10, 11, or 12)."
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Country of residence for global learners."
         },
         "province": {
           "type": "string",
           "maxLength": 80,
-          "description": "South African province."
+          "description": "State, region, or South African province."
+        },
+        "subscriptionTier": {
+          "type": "string",
+          "enum": ["free", "advanced", "ultimate"],
+          "description": "Active subscription tier."
         },
         "enrolledSubjectIds": {
           "type": "array",
-          "description": "Enrolled CAPS subject IDs (bounded to max 15 items)."
+          "description": "Enrolled subject IDs (bounded to max 15 items)."
         },
         "streakDays": {
           "type": "number",
@@ -127,6 +137,154 @@
       },
       "required": ["uid", "activityType", "subjectId", "createdAt"]
     },
+    "SubscriptionOrder": {
+      "title": "SubscriptionOrder",
+      "description": "Global client plan registration and payment record synced to Google Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "clientEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "country": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "planId": {
+          "type": "string",
+          "enum": ["free", "advanced", "ultimate"]
+        },
+        "planName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "billingCycle": {
+          "type": "string",
+          "enum": ["monthly", "annual", "free"]
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 8
+        },
+        "amount": {
+          "type": "number"
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["free_active", "awaiting_payment", "checkout_initiated", "gateway_verified", "paid", "cancelled"]
+        },
+        "paymentReference": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128
+        },
+        "gatewayProvider": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "gatewaySessionId": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "uid",
+        "clientName",
+        "clientEmail",
+        "country",
+        "planId",
+        "planName",
+        "billingCycle",
+        "currency",
+        "amount",
+        "paymentStatus",
+        "paymentReference",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContactInquiry": {
+      "title": "ContactInquiry",
+      "description": "Support or school licensing inquiry submitted by a registered user.",
+      "type": "object",
+      "properties": {
+        "inquiryId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "country": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "message": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["inquiryId", "uid", "name", "email", "country", "role", "message", "status", "createdAt"]
+    },
     "AdminMarker": {
       "title": "AdminMarker",
       "description": "Document whose existence grants administrator privileges.",
@@ -152,6 +310,14 @@
     "/users/{userId}/activity/{activityId}": {
       "schema": { "$ref": "#/entities/UserActivity" },
       "description": "Study activity and assessment records scoped to each user."
+    },
+    "/subscriptions/{orderId}": {
+      "schema": { "$ref": "#/entities/SubscriptionOrder" },
+      "description": "Client subscription registrations and global payment orders visible to owner admin."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/ContactInquiry" },
+      "description": "Client support and institutional inquiries visible to owner admin."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminMarker" },

@@ -2,12 +2,15 @@ import React from 'react';
 import { Award, BookOpen, ShieldCheck } from 'lucide-react';
 import { GlassyIcon } from '../common/GlassyIcon';
 import { LiquidCard } from '../common/MotionPrimitives';
+import { useAuth } from '../../context/AuthContext';
 
 interface AboutPageProps {
   onNavigate: (view: string) => void;
+  onOpenAuth?: () => void;
 }
 
-export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
+export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate, onOpenAuth }) => {
+  const { isAuthenticated } = useAuth();
   const levels = [
     { level: 'Level 7 (80–100%)', desc: 'Outstanding', style: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' },
     { level: 'Level 6 (70–79%)', desc: 'Meritorious', style: 'border-teal-500/35 bg-teal-500/10 text-teal-700 dark:text-teal-300' },
@@ -29,7 +32,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
             Democratizing Quality Matric Exam Preparation
           </h1>
           <p className="text-stone-600 dark:text-zinc-400 text-sm mt-3 leading-relaxed">
-            StudyLock gives every South African high school learner world-class, curriculum-aligned revision tools.
+            StudyLock equips Grades 10–12 learners worldwide with structured revision tools, past papers, and CAPS/NSC alignment.
           </p>
         </div>
 
@@ -90,10 +93,10 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
 
         <div className="text-center mt-10">
           <button
-            onClick={() => onNavigate('dashboard')}
+            onClick={() => (isAuthenticated ? onNavigate('dashboard') : onOpenAuth ? onOpenAuth() : onNavigate('notes'))}
             className="px-6 py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-extrabold text-xs shadow-[0_10px_28px_-6px_rgba(99,102,241,0.6)]"
           >
-            Go to Student Dashboard
+            {isAuthenticated ? 'Open Student Dashboard' : 'Create Free Account'}
           </button>
         </div>
       </div>

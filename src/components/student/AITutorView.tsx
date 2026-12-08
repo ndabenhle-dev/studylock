@@ -44,7 +44,7 @@ export const AITutorView: React.FC<AITutorViewProps> = ({
     {
       id: 'welcome',
       sender: 'assistant',
-      text: `Sawubona! I am your South African CAPS curriculum AI tutor. I specialize in Grades 10–12 Mathematics, Physical Sciences, Life Sciences, Accounting, and more.\n\nWhether you're stuck on quadratic functions, balancing redox reactions, understanding genetics, or writing an essay for English HL, ask me your question and we'll solve it together step-by-step!`,
+      text: `Welcome! I am your StudyLock AI Tutor for Grades 10–12 Mathematics, Physical Sciences, Life Sciences, Accounting, and CAPS/STEM subjects.\n\nAsk any question — from quadratic functions and redox reactions to essay structure — and we will solve it step-by-step together!`,
       timestamp: 'Just now',
     },
   ]);
@@ -133,7 +133,7 @@ export const AITutorView: React.FC<AITutorViewProps> = ({
               </span>
             </h1>
             <p className="text-xs text-stone-500 dark:text-zinc-400">
-              Personalized for Grade {currentUser.grade || 10} • South African Curriculum
+              Personalized for Grade {currentUser.grade || 10} • {currentUser.country || 'Global'} · STEM & CAPS
             </p>
           </div>
         </div>

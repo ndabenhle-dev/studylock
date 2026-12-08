@@ -6,8 +6,81 @@ import { GoogleGenAI } from '@google/genai';
 import { getApps, getApp, initializeApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth, DecodedIdToken } from 'firebase-admin/auth';
 
+const OWNER_ADMIN_EMAIL = 'benhlemhayise29@gmail.com';
+
 interface AuthenticatedRequest extends Request {
   user?: DecodedIdToken;
+}
+
+const CURRENCY_CATALOG: Record<
+  string,
+  { symbol: string; name: string; rateFromUsd: number; zeroDecimal?: boolean }
+> = {
+  USD: { symbol: '$', name: 'US Dollar', rateFromUsd: 1 },
+  ZAR: { symbol: 'R', name: 'South African Rand', rateFromUsd: 18 },
+  EUR: { symbol: '€', name: 'Euro', rateFromUsd: 0.92 },
+  GBP: { symbol: '£', name: 'British Pound', rateFromUsd: 0.79 },
+  AUD: { symbol: 'A$', name: 'Australian Dollar', rateFromUsd: 1.52 },
+  CAD: { symbol: 'C$', name: 'Canadian Dollar', rateFromUsd: 1.38 },
+  NGN: { symbol: '₦', name: 'Nigerian Naira', rateFromUsd: 1550 },
+  KES: { symbol: 'KSh', name: 'Kenyan Shilling', rateFromUsd: 130 },
+  INR: { symbol: '₹', name: 'Indian Rupee', rateFromUsd: 84 },
+};
+
+const PLAN_PRICES_USD: Record<
+  'free' | 'advanced' | 'ultimate',
+  { name: string; monthlyUsd: number; annualTotalUsd: number }
+> = {
+  free: { name: 'Free Starter', monthlyUsd: 0, annualTotalUsd: 0 },
+  advanced: { name: 'Advanced Learner', monthlyUsd: 4.99, annualTotalUsd: 46.99 },
+  ultimate: { name: 'Ultimate Distinction', monthlyUsd: 8.99, annualTotalUsd: 82.99 },
+};
+
+function computePlanAmount(
+  planId: 'free' | 'advanced' | 'ultimate',
+  billingCycle: 'monthly' | 'annual' | 'free',
+  currencyCode: string
+): { currency: string; amount: number; minorUnits: number } {
+  const code = CURRENCY_CATALOG[currencyCode] ? currencyCode : 'USD';
+  const curr = CURRENCY_CATALOG[code];
+  const plan = PLAN_PRICES_USD[planId];
+
+  if (planId === 'free' || billingCycle === 'free') {
+    return { currency: code, amount: 0, minorUnits: 0 };
+  }
+
+  // Exact clean ZAR pricing parity while supporting accurate multi-currency globally
+  if (code === 'ZAR') {
+    const zarAmount =
+      planId === 'advanced'
+        ? billingCycle === 'annual'
+          ? 828
+          : 89
+        : billingCycle === 'annual'
+        ? 1428
+        : 149;
+    return { currency: 'ZAR', amount: zarAmount, minorUnits: Math.round(zarAmount * 100) };
+  }
+
+  const baseUsd = billingCycle === 'annual' ? plan.annualTotalUsd : plan.monthlyUsd;
+  const converted = baseUsd * curr.rateFromUsd;
+  const rounded = curr.rateFromUsd >= 50 ? Math.round(converted) : Number(converted.toFixed(2));
+  const minorUnits = curr.zeroDecimal ? Math.round(rounded) : Math.round(rounded * 100);
+  return { currency: code, amount: rounded, minorUnits };
+}
+
+function getSafeOrigin(candidate: unknown, req: Request): string {
+  const fallback = `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+  if (typeof candidate !== 'string' || !candidate) return fallback;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.origin;
+    }
+  } catch {
+    // ignore malformed URL
+  }
+  return fallback;
 }
 
 function loadFirebaseProjectId(): string | null {
@@ -60,7 +133,6 @@ async function requireFirebaseAuth(
   }
 
   try {
-    // verifyIdToken(token) works without IAM on any Firebase / Google Cloud project
     const decodedToken = await adminAuth.verifyIdToken(idToken);
     req.user = decodedToken;
     next();
@@ -72,6 +144,14 @@ async function requireFirebaseAuth(
   }
 }
 
+function isOwnerAdminToken(user?: DecodedIdToken): boolean {
+  return Boolean(
+    user &&
+      user.email_verified === true &&
+      user.email?.toLowerCase() === OWNER_ADMIN_EMAIL
+  );
+}
+
 async function startServer() {
   const app = express();
   const PORT = 3000;
@@ -80,7 +160,6 @@ async function startServer() {
 
   const projectId = loadFirebaseProjectId();
 
-  // Safe server-side Gemini client helper
   const getGeminiClient = () => {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return null;
@@ -95,18 +174,275 @@ async function startServer() {
   };
 
   // 1. Public Health Check
-  app.get('/api/health', (req, res) => {
+  app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',
       service: 'StudyLock Server',
       timestamp: new Date().toISOString(),
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
       authConfigured: Boolean(projectId),
-      projectId: projectId || null,
     });
   });
 
-  // 2. Verified Auth Identity Endpoint (API Auth Verification)
+  // 2. Global Payments & Currency Config (Public, Zero Secrets)
+  app.get('/api/payments/config', (_req, res) => {
+    res.json({
+      stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
+      currencies: Object.entries(CURRENCY_CATALOG).map(([code, meta]) => ({
+        code,
+        symbol: meta.symbol,
+        name: meta.name,
+        rateFromUsd: meta.rateFromUsd,
+      })),
+    });
+  });
+
+  // 3. Create Global Checkout Session (Protected, Server-Authoritative Pricing)
+  app.post(
+    '/api/payments/create-checkout-session',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const {
+          orderId,
+          planId,
+          billingCycle = 'monthly',
+          currency = 'USD',
+          clientName = '',
+          country = 'Global',
+          originUrl,
+        } = req.body || {};
+
+        if (!['advanced', 'ultimate'].includes(planId)) {
+          return res.status(400).json({ error: 'Invalid paid plan selected.' });
+        }
+        if (!['monthly', 'annual'].includes(billingCycle)) {
+          return res.status(400).json({ error: 'Invalid billing cycle.' });
+        }
+        if (typeof orderId !== 'string' || !/^[a-zA-Z0-9_-]{4,128}$/.test(orderId)) {
+          return res.status(400).json({ error: 'Invalid order reference.' });
+        }
+
+        const cleanName = String(clientName || req.user?.name || 'Learner').trim().slice(0, 120);
+        const cleanCountry = String(country || 'Global').trim().slice(0, 80);
+        const { currency: resolvedCurrency, amount, minorUnits } = computePlanAmount(
+          planId,
+          billingCycle,
+          String(currency).toUpperCase()
+        );
+
+        const stripeSecret = process.env.STRIPE_SECRET_KEY;
+        if (!stripeSecret) {
+          return res.json({
+            stripeConfigured: false,
+            orderId,
+            currency: resolvedCurrency,
+            amount,
+            message:
+              'Client registration & order saved in Google Cloud Firestore. Configure STRIPE_SECRET_KEY in environment secrets to enable instant card checkout.',
+          });
+        }
+
+        const safeOrigin = getSafeOrigin(originUrl, req);
+        const planMeta = PLAN_PRICES_USD[planId as 'advanced' | 'ultimate'];
+        const params = new URLSearchParams();
+        params.append('mode', 'payment');
+        params.append(
+          'success_url',
+          `${safeOrigin}/?checkout=success&session_id={CHECKOUT_SESSION_ID}&order_id=${encodeURIComponent(orderId)}`
+        );
+        params.append(
+          'cancel_url',
+          `${safeOrigin}/?checkout=cancelled&order_id=${encodeURIComponent(orderId)}`
+        );
+        if (req.user?.email) {
+          params.append('customer_email', req.user.email);
+        }
+        params.append('client_reference_id', req.user!.uid);
+        params.append('metadata[uid]', req.user!.uid);
+        params.append('metadata[orderId]', orderId);
+        params.append('metadata[clientName]', cleanName);
+        params.append('metadata[clientEmail]', req.user?.email || '');
+        params.append('metadata[country]', cleanCountry);
+        params.append('metadata[planId]', planId);
+        params.append('metadata[billingCycle]', billingCycle);
+
+        params.append('line_items[0][price_data][currency]', resolvedCurrency.toLowerCase());
+        params.append('line_items[0][price_data][unit_amount]', String(minorUnits));
+        params.append(
+          'line_items[0][price_data][product_data][name]',
+          `StudyLock ${planMeta.name} (${billingCycle === 'annual' ? 'Annual' : 'Monthly'})`
+        );
+        params.append(
+          'line_items[0][price_data][product_data][description]',
+          `Registered Client: ${cleanName} (${cleanCountry})`
+        );
+        params.append('line_items[0][quantity]', '1');
+
+        const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${stripeSecret}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: params.toString(),
+        });
+
+        const stripeJson: any = await stripeRes.json();
+        if (!stripeRes.ok || !stripeJson?.url) {
+          console.error('Stripe Checkout creation failed:', stripeJson);
+          return res.status(502).json({
+            error:
+              stripeJson?.error?.message ||
+              'Payment gateway could not create checkout session.',
+          });
+        }
+
+        return res.json({
+          stripeConfigured: true,
+          checkoutUrl: stripeJson.url,
+          sessionId: stripeJson.id,
+          currency: resolvedCurrency,
+          amount,
+        });
+      } catch (err: any) {
+        console.error('Checkout session error:', err);
+        return res.status(500).json({ error: 'Failed to initiate payment checkout.' });
+      }
+    }
+  );
+
+  // 4. Verify Stripe Checkout Session After Redirect (Protected)
+  app.post(
+    '/api/payments/verify-session',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const sessionId = String(req.body?.sessionId || '').trim();
+        if (!sessionId || !/^cs_[a-zA-Z0-9_]+$/.test(sessionId)) {
+          return res.status(400).json({ error: 'Invalid checkout session ID.' });
+        }
+
+        const stripeSecret = process.env.STRIPE_SECRET_KEY;
+        if (!stripeSecret) {
+          return res.status(503).json({ error: 'Payment gateway is not configured.' });
+        }
+
+        const stripeRes = await fetch(
+          `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`,
+          {
+            headers: {
+              Authorization: `Bearer ${stripeSecret}`,
+            },
+          }
+        );
+
+        const session: any = await stripeRes.json();
+        if (!stripeRes.ok) {
+          return res.status(404).json({ error: 'Checkout session not found.' });
+        }
+
+        if (
+          session.client_reference_id &&
+          session.client_reference_id !== req.user!.uid &&
+          !isOwnerAdminToken(req.user)
+        ) {
+          return res.status(403).json({ error: 'Session does not belong to current user.' });
+        }
+
+        return res.json({
+          verified: session.payment_status === 'paid',
+          paymentStatus: session.payment_status,
+          sessionId: session.id,
+          orderId: session.metadata?.orderId || null,
+          planId: session.metadata?.planId || null,
+          currency: session.currency ? String(session.currency).toUpperCase() : null,
+          amountTotal: typeof session.amount_total === 'number' ? session.amount_total / 100 : null,
+        });
+      } catch (err: any) {
+        console.error('Verify checkout session error:', err);
+        return res.status(500).json({ error: 'Failed to verify payment session.' });
+      }
+    }
+  );
+
+  // 5. Owner-Only Stripe Sessions Feed (Strict Admin Check)
+  app.get(
+    '/api/admin/payments',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (!isOwnerAdminToken(req.user)) {
+        return res.status(403).json({ error: 'Administrator access required.' });
+      }
+
+      const stripeSecret = process.env.STRIPE_SECRET_KEY;
+      if (!stripeSecret) {
+        return res.json({ stripeConfigured: false, sessions: [] });
+      }
+
+      try {
+        const stripeRes = await fetch(
+          'https://api.stripe.com/v1/checkout/sessions?limit=25',
+          {
+            headers: {
+              Authorization: `Bearer ${stripeSecret}`,
+            },
+          }
+        );
+        const data: any = await stripeRes.json();
+        if (!stripeRes.ok) {
+          return res.status(502).json({
+            stripeConfigured: true,
+            error: data?.error?.message || 'Unable to fetch Stripe sessions.',
+            sessions: [],
+          });
+        }
+
+        const sessions = Array.isArray(data.data)
+          ? data.data.map((s: any) => ({
+              id: s.id,
+              clientName: s.metadata?.clientName || s.customer_details?.name || 'Client',
+              clientEmail: s.customer_email || s.customer_details?.email || s.metadata?.clientEmail || '',
+              country: s.metadata?.country || s.customer_details?.address?.country || 'Global',
+              planId: s.metadata?.planId || 'unknown',
+              billingCycle: s.metadata?.billingCycle || 'monthly',
+              orderId: s.metadata?.orderId || '',
+              amount: typeof s.amount_total === 'number' ? s.amount_total / 100 : 0,
+              currency: s.currency ? String(s.currency).toUpperCase() : 'USD',
+              paymentStatus: s.payment_status,
+              created: s.created ? new Date(s.created * 1000).toISOString() : '',
+            }))
+          : [];
+
+        return res.json({ stripeConfigured: true, sessions });
+      } catch (err: any) {
+        return res.status(500).json({ stripeConfigured: true, error: err?.message, sessions: [] });
+      }
+    }
+  );
+
+  // 6. Contact Inquiry Fallback for Unauthenticated Visitors
+  app.post('/api/contact', (req: Request, res: Response) => {
+    const { name, email, country, role, message } = req.body || {};
+    if (
+      typeof name !== 'string' ||
+      name.trim().length < 1 ||
+      typeof email !== 'string' ||
+      !email.includes('@') ||
+      typeof message !== 'string' ||
+      message.trim().length < 3
+    ) {
+      return res.status(400).json({ error: 'Please complete all required fields.' });
+    }
+    const ticketId = `INQ-${Date.now().toString(36).toUpperCase()}`;
+    console.info(
+      `[ContactInquiry ${ticketId}] From: ${name.trim().slice(0, 80)} <${email.trim().slice(0, 120)}> | Country: ${String(country || 'Global').slice(0, 60)} | Role: ${String(role || 'Student').slice(0, 40)}`
+    );
+    return res.json({ ok: true, ticketId });
+  });
+
+  // 7. Verified Auth Identity Endpoint
   app.get('/api/auth/me', requireFirebaseAuth, (req: AuthenticatedRequest, res: Response) => {
     const u = req.user!;
     res.json({
@@ -123,14 +459,14 @@ async function startServer() {
     });
   });
 
-  // 3. Protected AI Tutor Endpoint
+  // 8. Protected AI Tutor Endpoint
   app.post('/api/gemini/tutor', requireFirebaseAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const {
         message,
         grade = 10,
         subject = 'Mathematics',
-        topic = 'General CAPS Curriculum',
+        topic = 'General Curriculum',
         mode = 'explain',
       } = req.body;
 
@@ -142,10 +478,10 @@ async function startServer() {
 
       if (!ai) {
         const offlineReplies: Record<string, string> = {
-          explain: `**StudyLock CAPS Tutor (Offline Mode)**\n\nFor **${subject} (Grade ${grade})** on **${topic}**:\n\n• **Core Concept**: In the South African CAPS syllabus, this topic requires mastering the foundational definitions, identifying the key formulas, and showing every step of your mathematical or scientific working.\n• **CAPS Exam Requirement**: Always state your initial formula, substitute with correct units (SI units), and provide the final answer rounded to 2 decimal places unless stated otherwise.\n\n*Note: To enable live dynamic responses with Gemini, configure your \`GEMINI_API_KEY\` in Settings > Secrets.*`,
-          simplify: `**Simplified Breakdown**:\n\nImagine ${topic} like a balance scale. Everything you do to one side, you must do to the other. Break the problem into 3 basic questions: What am I given? What formula connects these? What is the final target variable?`,
-          hint: `**Exam Hint**:\n\nLook closely at the given values. Have you checked if all units are in standard SI format? For ${subject}, check if you can factorise or isolate the main variable first!`,
-          step_by_step: `**Step-by-Step Method**:\n\n1. Write down all known variables with their units.\n2. Write down the relevant CAPS formula.\n3. Substitute the values into the formula.\n4. Solve algebraically for the unknown.\n5. State the final answer with units and direction (if a vector).`,
+          explain: `**StudyLock Tutor (Offline Mode)**\n\nFor **${subject} (Grade ${grade})** on **${topic}**:\n\n• **Core Concept**: Master foundational definitions, identify governing formulas, and present every algebraic or scientific step clearly.\n• **Exam Standard**: Always state the governing formula, substitute with SI units, and show clear final answers.\n\n*Live Gemini AI responses activate once \`GEMINI_API_KEY\` is configured on the server.*`,
+          simplify: `**Simplified Breakdown**:\n\nThink of ${topic} as a balanced system. Break any problem into three steps: 1) Identify what is given, 2) Match the connecting formula, 3) Isolate your target variable.`,
+          hint: `**Exam Hint**:\n\nDouble-check unit conversions first, then test whether factoring or isolating the main unknown simplifies the expression in ${subject}.`,
+          step_by_step: `**Step-by-Step Method**:\n\n1. List known values and SI units.\n2. State the relevant formula.\n3. Substitute values carefully.\n4. Solve for the unknown step-by-step.\n5. Include correct units and direction where required.`,
         };
 
         return res.json({
@@ -154,18 +490,18 @@ async function startServer() {
         });
       }
 
-      const systemInstruction = `You are the StudyLock AI Study Tutor, an expert South African high school educator specializing in Grades 10–12 CAPS (Curriculum Assessment Policy Statements) and NSC (National Senior Certificate) examinations.
+      const systemInstruction = `You are the StudyLock AI Study Tutor, an expert high school educator supporting Grades 10–12 learners globally and specializing in South African CAPS / NSC examinations.
 The current student is in Grade ${grade}, studying ${subject} (Topic: ${topic}).
 Your current tutoring mode is: "${mode}".
 - "explain": Teach the concept deeply with clear definitions, examples, and analogies.
 - "simplify": Explain in intuitive, simple terms without overwhelming jargon.
 - "hint": Do not give away the solution; provide a Socratic clue guiding the student forward.
 - "step_by_step": Provide a numbered, educational walk-through showing all mathematical/scientific steps.
-- "quiz_me": Ask the student a challenging CAPS exam-style question and wait for their answer.
-- "check_answer": Evaluate the student's attempt, highlighting what was correct, missing steps, and standard marking rubric tips.
-- "exam_mode": Give formal exam coaching including mark allocations, common NSC examiner traps, and time management.
+- "quiz_me": Ask the student a challenging exam-style question and wait for their answer.
+- "check_answer": Evaluate the student's attempt, highlighting what was correct, missing steps, and rubric tips.
+- "exam_mode": Give formal exam coaching including mark allocations, common examiner traps, and time management.
 
-Always use clear mathematical notation (e.g. x², √x, ±). Maintain a warm, encouraging, academic tone suitable for South African learners.`;
+Always use clear mathematical notation (e.g. x², √x, ±). Maintain a warm, encouraging academic tone.`;
 
       const prompt = `Student query: "${message.slice(0, 2000)}"\nMode: ${mode}\nSubject: ${subject} Grade ${grade} - Topic: ${topic}`;
 
@@ -190,7 +526,7 @@ Always use clear mathematical notation (e.g. x², √x, ±). Maintain a warm, en
     }
   });
 
-  // 4. Protected AI Question Generator Endpoint
+  // 9. Protected AI Question Generator Endpoint
   app.post('/api/gemini/generate-questions', requireFirebaseAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const {
@@ -215,7 +551,7 @@ Always use clear mathematical notation (e.g. x², √x, ±). Maintain a warm, en
               questionType: 'multiple_choice',
               difficulty,
               marks: 3,
-              questionText: `Sample CAPS Practice Question (${subject} Grade ${grade} - ${topic}): Solve for x in the equation 2x² - 8x = 0.`,
+              questionText: `Practice Question (${subject} Grade ${grade} - ${topic}): Solve for x in the equation 2x² - 8x = 0.`,
               options: ['x = 0 or x = 4', 'x = 2 or x = -2', 'x = 4 only', 'x = -4 or x = 0'],
               correctAnswer: 0,
               explanation: 'Factor out 2x: 2x(x - 4) = 0. By the zero product property, 2x = 0 => x = 0, or x - 4 = 0 => x = 4.',
@@ -227,7 +563,7 @@ Always use clear mathematical notation (e.g. x², √x, ±). Maintain a warm, en
         });
       }
 
-      const prompt = `Generate ${safeCount} original South African CAPS/NSC examination questions for Grade ${grade} ${subject} on the topic "${topic}" at "${difficulty}" difficulty level.
+      const prompt = `Generate ${safeCount} original high school examination questions for Grade ${grade} ${subject} on the topic "${topic}" at "${difficulty}" difficulty level.
 Return strictly valid JSON in an array format matching this JSON structure:
 [
   {
@@ -237,9 +573,9 @@ Return strictly valid JSON in an array format matching this JSON structure:
     "marks": 3,
     "options": ["Option A", "Option B", "Option C", "Option D"],
     "correctAnswer": 0,
-    "explanation": "Detailed explanation showing step-by-step CAPS marking rubric...",
+    "explanation": "Detailed explanation showing step-by-step marking rubric...",
     "hints": ["Helpful hint 1"],
-    "capsTag": "CAPS ${subject} Gr ${grade} - ${topic}"
+    "capsTag": "${subject} Gr ${grade} - ${topic}"
   }
 ]`;
 
@@ -268,7 +604,7 @@ Return strictly valid JSON in an array format matching this JSON structure:
     }
   });
 
-  // 5. Protected AI Marking & Feedback Endpoint
+  // 10. Protected AI Marking & Feedback Endpoint
   app.post('/api/gemini/mark-answer', requireFirebaseAuth, async (req: AuthenticatedRequest, res: Response) => {
     const {
       questionText,
@@ -286,14 +622,14 @@ Return strictly valid JSON in an array format matching this JSON structure:
         return res.json({
           awardedMarks: Math.min(totalMarks, Math.max(1, Math.round(totalMarks * 0.75))),
           totalMarks,
-          feedback: 'Good attempt. You demonstrated understanding of the core concept. Ensure you show all intermediate working steps and write down exact units in final answers according to CAPS NSC marking criteria.',
+          feedback: 'Good attempt. You demonstrated understanding of the core concept. Ensure you show all intermediate working steps and write down exact units in final answers.',
           strengths: ['Addressed the main question requirements', 'Correct general approach'],
           improvements: ['Include full mathematical reasoning or scientific units'],
           isAiGenerated: false,
         });
       }
 
-      const prompt = `You are a South African NSC examiner for Grade ${grade} ${subject}.
+      const prompt = `You are a Grade ${grade} ${subject} examiner.
 Evaluate the student's answer against the question and model answer.
 
 Question:
@@ -314,7 +650,7 @@ Provide an educational marking assessment in strictly valid JSON:
   "feedback": "Overall constructive feedback explaining the mark...",
   "strengths": ["Point 1", "Point 2"],
   "improvements": ["Point 1", "Point 2"],
-  "modelComparison": "Brief explanation of how the student answer compares to the ideal NSC memo solution"
+  "modelComparison": "Brief explanation of how the student answer compares to the ideal memo solution"
 }`;
 
       const response = await ai.models.generateContent({
@@ -344,7 +680,7 @@ Provide an educational marking assessment in strictly valid JSON:
       res.json({
         awardedMarks: Math.min(totalMarks, Math.max(1, Math.round(totalMarks * 0.7))),
         totalMarks,
-        feedback: 'Your answer demonstrates understanding of the subject matter. Ensure that you clearly state each algebraic or scientific step, show calculations, and verify units per CAPS NSC criteria.',
+        feedback: 'Your answer demonstrates understanding of the subject matter. Clearly state each algebraic or scientific step and verify units.',
         strengths: ['Addressed the question prompt', 'Logical progression shown'],
         improvements: ['Elaborate on intermediate reasoning steps and final conclusions'],
         isAiGenerated: false,
@@ -362,8 +698,7 @@ Provide an educational marking assessment in strictly valid JSON:
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    // Express v5 syntax
-    app.get('*all', (req, res) => {
+    app.get('*all', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

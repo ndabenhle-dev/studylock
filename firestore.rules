@@ -50,9 +50,9 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'uid', 'name', 'email', 'role', 'providerId',
-        'avatar', 'grade', 'province', 'enrolledSubjectIds',
-        'streakDays', 'totalStudyMinutes', 'points',
-        'emailVerified', 'createdAt', 'updatedAt'
+        'avatar', 'grade', 'country', 'province', 'subscriptionTier',
+        'enrolledSubjectIds', 'streakDays', 'totalStudyMinutes',
+        'points', 'emailVerified', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
       data.uid == userId &&
@@ -63,7 +63,9 @@ service cloud.firestore {
       data.providerId is string && data.providerId.size() >= 1 && data.providerId.size() <= 64 &&
       (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 500)) &&
       data.grade is number && data.grade in [10, 11, 12] &&
+      (!('country' in data) || (data.country is string && data.country.size() >= 2 && data.country.size() <= 80)) &&
       (!('province' in data) || (data.province is string && data.province.size() <= 80)) &&
+      (!('subscriptionTier' in data) || (data.subscriptionTier is string && data.subscriptionTier in ['free', 'advanced', 'ultimate'])) &&
       data.enrolledSubjectIds is list && data.enrolledSubjectIds.size() <= 15 &&
       (data.enrolledSubjectIds.size() == 0 || (data.enrolledSubjectIds[0] is string && data.enrolledSubjectIds[0].size() <= 32)) &&
       data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 3650 &&
@@ -86,26 +88,77 @@ service cloud.firestore {
       data.createdAt is timestamp;
     }
 
+    function isValidSubscriptionOrder(data, orderId) {
+      return data.keys().hasAll([
+        'orderId', 'uid', 'clientName', 'clientEmail', 'country',
+        'planId', 'planName', 'billingCycle', 'currency', 'amount',
+        'paymentStatus', 'paymentReference', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'orderId', 'uid', 'clientName', 'clientEmail', 'country',
+        'planId', 'planName', 'billingCycle', 'currency', 'amount',
+        'paymentStatus', 'paymentReference', 'gatewayProvider',
+        'gatewaySessionId', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.orderId) &&
+      data.orderId == orderId &&
+      isValidId(data.uid) &&
+      data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 120 &&
+      data.clientEmail is string && data.clientEmail.size() >= 3 && data.clientEmail.size() <= 200 &&
+      (isAdmin() || data.clientEmail == request.auth.token.email) &&
+      data.country is string && data.country.size() >= 2 && data.country.size() <= 80 &&
+      data.planId is string && data.planId in ['free', 'advanced', 'ultimate'] &&
+      data.planName is string && data.planName.size() >= 2 && data.planName.size() <= 64 &&
+      data.billingCycle is string && data.billingCycle in ['monthly', 'annual', 'free'] &&
+      data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8 &&
+      data.amount is number && data.amount >= 0 && data.amount <= 1000000 &&
+      data.paymentStatus is string && data.paymentStatus in ['free_active', 'awaiting_payment', 'checkout_initiated', 'gateway_verified', 'paid', 'cancelled'] &&
+      data.paymentReference is string && data.paymentReference.size() >= 4 && data.paymentReference.size() <= 128 &&
+      (!('gatewayProvider' in data) || (data.gatewayProvider is string && data.gatewayProvider.size() <= 40)) &&
+      (!('gatewaySessionId' in data) || (data.gatewaySessionId is string && data.gatewaySessionId.size() <= 200)) &&
+      (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidContactInquiry(data, inquiryId) {
+      return data.keys().hasAll([
+        'inquiryId', 'uid', 'name', 'email', 'country', 'role', 'message', 'status', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'inquiryId', 'uid', 'name', 'email', 'country', 'role', 'message', 'status', 'createdAt'
+      ]) &&
+      isValidId(data.inquiryId) &&
+      data.inquiryId == inquiryId &&
+      isValidId(data.uid) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+      data.country is string && data.country.size() >= 2 && data.country.size() <= 80 &&
+      data.role is string && data.role.size() >= 1 && data.role.size() <= 64 &&
+      data.message is string && data.message.size() >= 3 && data.message.size() <= 2000 &&
+      data.status is string && data.status in ['new', 'reviewed', 'resolved'] &&
+      data.createdAt is timestamp;
+    }
+
     // --- Collection: /users/{userId} ---
     match /users/{userId} {
-      // PII Isolation: Only owner or verified admin can read individual profiles
       allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
-
-      // Secure List Queries: Admins can list all registered users; regular users can only query their own doc
       allow list: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
 
-      // Create: Verified user creates own profile as 'student' (or verified admin creates/syncs)
       allow create: if isVerifiedUser() &&
         isValidId(userId) &&
         isValidUserAccount(incoming(), userId) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         (
-          (isOwner(userId) && (incoming().role == 'student' || isAdmin())) ||
+          (
+            isOwner(userId) &&
+            (incoming().role == 'student' || isAdmin()) &&
+            (!('subscriptionTier' in incoming()) || incoming().subscriptionTier == 'free' || isAdmin())
+          ) ||
           isAdmin()
         );
 
-      // Update: Action-based updates with immutable createdAt and uid
       allow update: if isVerifiedUser() &&
         isValidId(userId) &&
         isValidUserAccount(incoming(), userId) &&
@@ -113,21 +166,18 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          // Tier 1: Admin can update any mutable field including role
           isAdmin() ||
-          // Tier 2: Owner can update profile preferences/progress but NEVER role
           (
             isOwner(userId) &&
             incoming().role == existing().role &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'avatar', 'grade', 'province', 'enrolledSubjectIds',
-              'streakDays', 'totalStudyMinutes', 'points', 'providerId',
-              'emailVerified', 'updatedAt'
+              'name', 'avatar', 'grade', 'country', 'province',
+              'enrolledSubjectIds', 'streakDays', 'totalStudyMinutes',
+              'points', 'providerId', 'emailVerified', 'updatedAt'
             ])
           )
         );
 
-      // Delete: Admin only
       allow delete: if isAdmin() && isValidId(userId);
 
       // --- Subcollection: /users/{userId}/activity/{activityId} ---
@@ -144,6 +194,76 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isAdmin() && isValidId(userId) && isValidId(activityId);
       }
+    }
+
+    // --- Collection: /subscriptions/{orderId} ---
+    match /subscriptions/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidSubscriptionOrder(incoming(), orderId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(incoming().uid)) &&
+        (
+          isAdmin() ||
+          (
+            incoming().uid == request.auth.uid &&
+            (
+              (incoming().planId == 'free' && incoming().amount == 0 && incoming().paymentStatus == 'free_active') ||
+              (incoming().planId in ['advanced', 'ultimate'] && incoming().paymentStatus in ['awaiting_payment', 'checkout_initiated'])
+            )
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidSubscriptionOrder(incoming(), orderId) &&
+        incoming().orderId == existing().orderId &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().uid == request.auth.uid &&
+            existing().paymentStatus in ['awaiting_payment', 'checkout_initiated'] &&
+            incoming().paymentStatus in ['checkout_initiated', 'gateway_verified', 'cancelled'] &&
+            incoming().planId == existing().planId &&
+            incoming().amount == existing().amount &&
+            incoming().currency == existing().currency &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'paymentStatus', 'gatewayProvider', 'gatewaySessionId', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // --- Collection: /inquiries/{inquiryId} ---
+    match /inquiries/{inquiryId} {
+      allow get: if isAdmin() && isValidId(inquiryId);
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(inquiryId) &&
+        isValidContactInquiry(incoming(), inquiryId) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(inquiryId) &&
+        isValidContactInquiry(incoming(), inquiryId) &&
+        incoming().inquiryId == existing().inquiryId &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isAdmin() && isValidId(inquiryId);
     }
 
     // --- Collection: /admins/{userId} ---

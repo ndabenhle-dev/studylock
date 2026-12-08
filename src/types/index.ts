@@ -40,6 +40,7 @@ export interface UserProfile {
   avatar?: string;
   grade?: GradeLevel;
   curriculum: 'CAPS';
+  country?: string;
   province?: string;
   enrolledSubjectIds: string[];
   targetMarks: Record<string, number>; // subjectId -> target percentage
@@ -55,6 +56,48 @@ export interface UserProfile {
   points: number;
   providerId?: string;
   emailVerified?: boolean;
+  createdAt: string;
+}
+
+export type PlanId = 'free' | 'advanced' | 'ultimate';
+export type BillingCycle = 'monthly' | 'annual' | 'free';
+export type PaymentStatus =
+  | 'free_active'
+  | 'awaiting_payment'
+  | 'checkout_initiated'
+  | 'gateway_verified'
+  | 'paid'
+  | 'cancelled';
+
+export interface SubscriptionOrder {
+  orderId: string;
+  uid: string;
+  clientName: string;
+  clientEmail: string;
+  country: string;
+  planId: PlanId;
+  planName: string;
+  billingCycle: BillingCycle;
+  currency: string;
+  amount: number;
+  paymentStatus: PaymentStatus;
+  paymentReference: string;
+  gatewayProvider?: string;
+  gatewaySessionId?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContactInquiryRecord {
+  inquiryId: string;
+  uid: string;
+  name: string;
+  email: string;
+  country: string;
+  role: string;
+  message: string;
+  status: 'new' | 'reviewed' | 'resolved';
   createdAt: string;
 }
 

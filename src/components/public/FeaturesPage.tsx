@@ -11,12 +11,15 @@ import {
 } from 'lucide-react';
 import { GlassyIcon, GlassTone } from '../common/GlassyIcon';
 import { LiquidCard, StaggerContainer, StaggerItem } from '../common/MotionPrimitives';
+import { useAuth } from '../../context/AuthContext';
 
 interface FeaturesPageProps {
   onNavigate: (view: string) => void;
+  onOpenAuth?: () => void;
 }
 
-export const FeaturesPage: React.FC<FeaturesPageProps> = ({ onNavigate }) => {
+export const FeaturesPage: React.FC<FeaturesPageProps> = ({ onNavigate, onOpenAuth }) => {
+  const { isAuthenticated } = useAuth();
   const featureList: {
     icon: React.ReactNode;
     tone: GlassTone;
@@ -166,16 +169,16 @@ export const FeaturesPage: React.FC<FeaturesPageProps> = ({ onNavigate }) => {
             <motion.button
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.96 }}
-              onClick={() => onNavigate('dashboard')}
+              onClick={() => (isAuthenticated ? onNavigate('dashboard') : onOpenAuth ? onOpenAuth() : onNavigate('notes'))}
               className="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs font-extrabold rounded-xl shadow-[0_8px_22px_-6px_rgba(99,102,241,0.6)]"
             >
-              Go to Dashboard
+              {isAuthenticated ? 'Open Workspace' : 'Create Free Account'}
             </motion.button>
             <button
               onClick={() => onNavigate('pricing')}
               className="px-6 py-2.5 ios-glass text-stone-800 dark:text-white text-xs font-bold rounded-xl"
             >
-              See Pricing (ZAR)
+              View Global Pricing
             </button>
           </div>
         </div>

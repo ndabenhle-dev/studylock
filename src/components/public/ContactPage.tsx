@@ -1,25 +1,58 @@
-import React, { useState } from 'react';
-import { Mail, Phone, MapPin, Send, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Globe, ShieldCheck, Clock, Send, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { GlassyIcon } from '../common/GlassyIcon';
 import { LiquidCard } from '../common/MotionPrimitives';
+import { useAuth } from '../../context/AuthContext';
+import { submitContactInquiry, WORLD_COUNTRIES } from '../../services/payments';
 
 interface ContactPageProps {
   onNavigate: (view: string) => void;
 }
 
 export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
-  const [submitted, setSubmitted] = useState(false);
+  const { currentUser, isAuthenticated } = useAuth();
+  const [submittedTicketId, setSubmittedTicketId] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     role: 'Student',
-    province: 'Gauteng',
+    country: 'South Africa',
     message: '',
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (isAuthenticated) {
+      setFormData((prev) => ({
+        ...prev,
+        name: prev.name || (currentUser.name !== 'Guest Learner' ? currentUser.name : ''),
+        email: prev.email || currentUser.email || '',
+        country: prev.country || currentUser.country || 'South Africa',
+      }));
+    }
+  }, [isAuthenticated, currentUser.name, currentUser.email, currentUser.country]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    setIsSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const res = await submitContactInquiry({
+        name: formData.name,
+        email: formData.email,
+        country: formData.country,
+        role: formData.role,
+        message: formData.message,
+      });
+      setSubmittedTicketId(res.ticketId);
+      setFormData((prev) => ({ ...prev, message: '' }));
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Unable to submit your inquiry right now. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -27,13 +60,13 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-12">
           <span className="text-xs font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
-            Get in Touch
+            Global Academic Desk
           </span>
           <h1 className="font-display text-3xl sm:text-4xl font-black tracking-tight text-stone-900 dark:text-white mt-2">
             Contact the StudyLock Team
           </h1>
           <p className="text-stone-600 dark:text-zinc-400 text-sm mt-3">
-            Questions about CAPS subject coverage, school bulk access, or study support?
+            Questions about subject coverage, school bulk licensing, billing, or study support in your country?
           </p>
         </div>
 
@@ -42,11 +75,15 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
             <LiquidCard className="p-5">
               <div className="flex items-center gap-3">
                 <GlassyIcon tone="indigo" size="sm">
-                  <Mail className="w-4 h-4" />
+                  <Globe className="w-4 h-4" />
                 </GlassyIcon>
                 <div>
-                  <p className="text-[10px] text-stone-400 dark:text-zinc-500 font-bold uppercase">Email Support</p>
-                  <p className="text-xs font-bold text-stone-900 dark:text-white">support@studylock.co.za</p>
+                  <p className="text-[10px] text-stone-400 dark:text-zinc-500 font-bold uppercase">
+                    Worldwide Access
+                  </p>
+                  <p className="text-xs font-bold text-stone-900 dark:text-white">
+                    Global + CAPS & STEM
+                  </p>
                 </div>
               </div>
             </LiquidCard>
@@ -54,11 +91,15 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
             <LiquidCard className="p-5">
               <div className="flex items-center gap-3">
                 <GlassyIcon tone="emerald" size="sm">
-                  <Phone className="w-4 h-4" />
+                  <ShieldCheck className="w-4 h-4" />
                 </GlassyIcon>
                 <div>
-                  <p className="text-[10px] text-stone-400 dark:text-zinc-500 font-bold uppercase">WhatsApp Hotline</p>
-                  <p className="text-xs font-mono font-bold text-stone-900 dark:text-white">+27 (0) 11 834 9200</p>
+                  <p className="text-[10px] text-stone-400 dark:text-zinc-500 font-bold uppercase">
+                    Cloud Inquiry Desk
+                  </p>
+                  <p className="text-xs font-bold text-stone-900 dark:text-white">
+                    Tracked with Ticket ID
+                  </p>
                 </div>
               </div>
             </LiquidCard>
@@ -66,18 +107,22 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
             <LiquidCard className="p-5">
               <div className="flex items-center gap-3">
                 <GlassyIcon tone="amber" size="sm">
-                  <MapPin className="w-4 h-4" />
+                  <Clock className="w-4 h-4" />
                 </GlassyIcon>
                 <div>
-                  <p className="text-[10px] text-stone-400 dark:text-zinc-500 font-bold uppercase">Location</p>
-                  <p className="text-xs font-bold text-stone-900 dark:text-white">Johannesburg & Cape Town, SA</p>
+                  <p className="text-[10px] text-stone-400 dark:text-zinc-500 font-bold uppercase">
+                    Response Window
+                  </p>
+                  <p className="text-xs font-bold text-stone-900 dark:text-white">
+                    Within 24 Business Hours
+                  </p>
                 </div>
               </div>
             </LiquidCard>
           </div>
 
           <LiquidCard hoverLift={false} className="md:col-span-2 p-7 sm:p-8">
-            {submitted ? (
+            {submittedTicketId ? (
               <div className="text-center py-10 space-y-3">
                 <div className="flex justify-center">
                   <GlassyIcon tone="emerald" size="lg">
@@ -85,46 +130,61 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
                   </GlassyIcon>
                 </div>
                 <h3 className="font-display text-base font-black text-stone-900 dark:text-white">
-                  Message Received
+                  Inquiry Recorded
                 </h3>
                 <p className="text-xs text-stone-600 dark:text-zinc-400 max-w-sm mx-auto">
-                  Thank you for reaching out. Our South African academic support team will respond within 24 hours.
+                  Thank you for reaching out. Your ticket reference is{' '}
+                  <code className="px-1.5 py-0.5 rounded bg-stone-200 dark:bg-white/10 font-mono font-bold text-stone-900 dark:text-cyan-300">
+                    {submittedTicketId}
+                  </code>
+                  .
                 </p>
                 <div className="flex justify-center gap-3 pt-2">
                   <button
-                    onClick={() => setSubmitted(false)}
+                    onClick={() => setSubmittedTicketId(null)}
                     className="px-4 py-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
                   >
                     Send another message
                   </button>
                   <button
-                    onClick={() => onNavigate('dashboard')}
+                    onClick={() => onNavigate(isAuthenticated ? 'dashboard' : 'landing')}
                     className="px-4 py-2 text-xs font-bold rounded-xl bg-indigo-600 text-white"
                   >
-                    Back to App
+                    {isAuthenticated ? 'Open Workspace' : 'Return Home'}
                   </button>
                 </div>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
+                {errorMsg && (
+                  <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-200 text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1">Your Name</label>
+                    <label className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1">
+                      Your Name
+                    </label>
                     <input
                       type="text"
                       required
-                      placeholder="e.g. Lerato Ndlovu"
+                      placeholder="Your full name"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                       className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-stone-300 dark:border-white/10 bg-white/80 dark:bg-white/[0.05] text-stone-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1">Email Address</label>
+                    <label className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1">
+                      Email Address
+                    </label>
                     <input
                       type="email"
                       required
-                      placeholder="e.g. lerato@school.co.za"
+                      placeholder="you@example.com"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                       className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-stone-300 dark:border-white/10 bg-white/80 dark:bg-white/[0.05] text-stone-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
@@ -134,44 +194,46 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1">I am a...</label>
+                    <label className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1">
+                      I am a...
+                    </label>
                     <select
                       value={formData.role}
                       onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                       className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-stone-300 dark:border-white/10 bg-white dark:bg-[#0F121D] text-stone-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                     >
-                      <option value="Student">Student (Gr 10–12)</option>
+                      <option value="Student">Student (Grades 10–12)</option>
                       <option value="Teacher">Teacher / Educator</option>
                       <option value="Parent">Parent / Guardian</option>
-                      <option value="School Principal">School Principal / HOD</option>
+                      <option value="School Administrator">School Administrator / Principal</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1">Province</label>
+                    <label className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1">
+                      Country
+                    </label>
                     <select
-                      value={formData.province}
-                      onChange={(e) => setFormData({ ...formData, province: e.target.value })}
+                      value={formData.country}
+                      onChange={(e) => setFormData({ ...formData, country: e.target.value })}
                       className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-stone-300 dark:border-white/10 bg-white dark:bg-[#0F121D] text-stone-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
                     >
-                      <option value="Gauteng">Gauteng</option>
-                      <option value="Western Cape">Western Cape</option>
-                      <option value="KwaZulu-Natal">KwaZulu-Natal</option>
-                      <option value="Eastern Cape">Eastern Cape</option>
-                      <option value="Free State">Free State</option>
-                      <option value="Limpopo">Limpopo</option>
-                      <option value="Mpumalanga">Mpumalanga</option>
-                      <option value="North West">North West</option>
-                      <option value="Northern Cape">Northern Cape</option>
+                      {WORLD_COUNTRIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1">Message</label>
+                  <label className="block text-xs font-bold text-stone-700 dark:text-zinc-300 mb-1">
+                    Message
+                  </label>
                   <textarea
                     rows={4}
                     required
-                    placeholder="How can we help your studies?"
+                    placeholder="How can we help with your studies or institutional inquiry?"
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                     className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-stone-300 dark:border-white/10 bg-white/80 dark:bg-white/[0.05] text-stone-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
@@ -180,10 +242,20 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onNavigate }) => {
 
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-extrabold text-xs shadow-[0_10px_24px_-6px_rgba(99,102,241,0.65)] flex items-center justify-center gap-2"
+                  disabled={isSubmitting}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 disabled:opacity-60 text-white font-extrabold text-xs shadow-[0_10px_24px_-6px_rgba(99,102,241,0.65)] flex items-center justify-center gap-2 transition-all"
                 >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Send Message</span>
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Submitting Inquiry...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Send Message</span>
+                    </>
+                  )}
                 </button>
               </form>
             )}

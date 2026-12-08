@@ -8,14 +8,15 @@ import {
   NotificationItem,
 } from '../types';
 
-export const DEMO_STUDENT: UserProfile = {
-  id: 'usr-student-01',
-  name: 'Sibusiso Dlamini',
-  email: 'sibusiso.dlamini@studyforge.co.za',
+export const GUEST_USER_PROFILE: UserProfile = {
+  id: 'guest',
+  name: 'Guest Learner',
+  email: '',
   role: 'student',
   grade: 10,
   curriculum: 'CAPS',
-  province: 'Gauteng',
+  country: 'Global',
+  province: '',
   enrolledSubjectIds: ['math', 'lfsc', 'phsc', 'eng', 'lo', 'cat'],
   targetMarks: {
     math: 80,
@@ -30,59 +31,11 @@ export const DEMO_STUDENT: UserProfile = {
     preferredTime: 'afternoon',
     strictLockDefault: true,
   },
-  subscriptionTier: 'advanced',
-  streakDays: 12,
-  totalStudyMinutes: 1420,
-  points: 2850,
-  createdAt: '2026-01-15T08:00:00.000Z',
-};
-
-export const DEMO_TEACHER: UserProfile = {
-  id: 'usr-teacher-01',
-  name: 'Mrs. Adele van der Merwe',
-  email: 'a.vandermerwe@pretoriaboys.co.za',
-  role: 'teacher',
-  curriculum: 'CAPS',
-  province: 'Gauteng',
-  enrolledSubjectIds: ['math', 'phsc'],
-  targetMarks: {},
-  subscriptionTier: 'ultimate',
-  streakDays: 45,
-  totalStudyMinutes: 3400,
-  points: 5200,
-  createdAt: '2025-10-01T08:00:00.000Z',
-};
-
-export const DEMO_PARENT: UserProfile = {
-  id: 'usr-parent-01',
-  name: 'Nomvula Dlamini',
-  email: 'nomvula.d@family.co.za',
-  role: 'parent',
-  curriculum: 'CAPS',
-  province: 'Gauteng',
-  enrolledSubjectIds: ['math', 'phsc', 'lfsc', 'eng', 'zulu'],
-  targetMarks: {},
-  subscriptionTier: 'advanced',
-  streakDays: 5,
+  subscriptionTier: 'free',
+  streakDays: 0,
   totalStudyMinutes: 0,
-  points: 400,
-  createdAt: '2026-01-20T08:00:00.000Z',
-};
-
-export const DEMO_ADMIN: UserProfile = {
-  id: 'usr-admin-01',
-  name: 'Mr. Sipho Khumalo',
-  email: 'admin@studyforge.co.za',
-  role: 'admin',
-  curriculum: 'CAPS',
-  province: 'National',
-  enrolledSubjectIds: ['math', 'phsc', 'lfsc', 'eng', 'zulu', 'acct', 'bstu'],
-  targetMarks: {},
-  subscriptionTier: 'ultimate',
-  streakDays: 90,
-  totalStudyMinutes: 8900,
-  points: 12000,
-  createdAt: '2025-06-01T08:00:00.000Z',
+  points: 0,
+  createdAt: new Date(0).toISOString(),
 };
 
 export const DEMO_PLANNER_TASKS: StudyPlannerTask[] = [
@@ -515,26 +468,26 @@ export const DEMO_QUIZ_ATTEMPTS: QuizAttempt[] = [
 export const DEMO_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'notif-1',
-    title: 'Daily Streak Maintained! 🔥',
-    message: 'Awesome work Sibusiso! You reached a 12-day study streak. Keep the momentum going!',
+    title: 'Welcome to StudyLock Focus Engine',
+    message: 'Start a timed Focus Lock session or complete a quick practice quiz to begin building your daily study streak.',
     type: 'achievement',
-    timestamp: '2 hours ago',
+    timestamp: 'Today',
     read: false,
   },
   {
     id: 'notif-2',
-    title: 'Study Planner Reminder ⏰',
-    message: 'Physical Sciences Practice Quiz is scheduled for this afternoon.',
+    title: 'Study Planner Reminder',
+    message: 'Open your Study Planner to schedule daily revision blocks before upcoming assessments.',
     type: 'study_reminder',
-    timestamp: '5 hours ago',
+    timestamp: 'Today',
     read: false,
   },
   {
     id: 'notif-3',
-    title: 'Term 3 Math Trial Exam in 14 Days',
-    message: 'Review your Functions and Trigonometry cheat sheets before Friday.',
+    title: 'Formula Sheets & Past Papers Ready',
+    message: 'Review your Functions and Physical Sciences cheat sheets in the Notes workspace.',
     type: 'exam',
-    timestamp: '1 day ago',
+    timestamp: 'Today',
     read: true,
   },
 ];

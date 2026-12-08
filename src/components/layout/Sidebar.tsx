@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useStudy } from '../../context/StudyContext';
+import { useAuth } from '../../context/AuthContext';
 import { StudyForgeLogo } from '../common/StudyForgeLogo';
 import { GlassyIcon, GlassTone } from '../common/GlassyIcon';
 import {
@@ -68,6 +69,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     isNotesDrawerCollapsed,
     setIsNotesDrawerCollapsed,
   } = useStudy();
+  const { currentUser } = useAuth();
 
   const [unitsGroupingMode, setUnitsGroupingMode] = useState<'atp' | 'paper'>('atp');
 
@@ -265,7 +267,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           onClick={() => {
             if (onOpenFocusLock) onOpenFocusLock();
-            else onNavigate('studylock');
             if (onClose) onClose();
           }}
           className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold text-stone-700 dark:text-zinc-200 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 transition-colors"
@@ -275,23 +276,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span>Focus Lock Engine</span>
           </span>
           <span className="text-[9px] font-mono uppercase text-rose-500 dark:text-rose-300">
-            Active
+            Timer
           </span>
         </button>
 
         <button
           onClick={() => {
-            onNavigate('dashboard');
+            onNavigate('pricing');
             if (onClose) onClose();
           }}
           className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-semibold text-stone-600 dark:text-zinc-400 hover:bg-stone-200/60 dark:hover:bg-white/[0.05] transition-colors"
         >
           <span className="flex items-center gap-2">
             <Settings className="w-3.5 h-3.5" />
-            <span>Curriculum Sync</span>
+            <span>Plans & Billing</span>
           </span>
-          <span className="text-[10px] font-mono text-stone-400 dark:text-zinc-500">
-            ZAR
+          <span className="text-[10px] font-mono uppercase text-indigo-500 dark:text-cyan-300">
+            {currentUser.subscriptionTier}
           </span>
         </button>
       </div>
