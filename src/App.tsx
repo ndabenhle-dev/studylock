@@ -1,0 +1,418 @@
+import React, { useState, useEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Calculator,
+  Dna,
+  Atom,
+  BookOpen,
+  HeartHandshake,
+  Laptop,
+} from 'lucide-react';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { StudyProvider, useStudy } from './context/StudyContext';
+
+// Layout
+import { Navbar } from './components/layout/Navbar';
+import { Sidebar } from './components/layout/Sidebar';
+import { Footer } from './components/layout/Footer';
+
+// Public pages
+import { LandingPage } from './components/public/LandingPage';
+import { FeaturesPage } from './components/public/FeaturesPage';
+import { PricingPage } from './components/public/PricingPage';
+import { AboutPage } from './components/public/AboutPage';
+import { ContactPage } from './components/public/ContactPage';
+
+// Student & Learning views
+import { StudentDashboard } from './components/student/StudentDashboard';
+import { SubjectsExplorer } from './components/student/SubjectsExplorer';
+import { SubjectDetailView } from './components/student/SubjectDetailView';
+import { RevisionNotesView } from './components/student/RevisionNotesView';
+import { SimpleStudyNotesView } from './components/student/SimpleStudyNotesView';
+import { CreateYourOwnView } from './components/student/CreateYourOwnView';
+import { HomeworkView } from './components/student/HomeworkView';
+import { EditSubjectsModal } from './components/student/EditSubjectsModal';
+import { PracticeEngine, TopicPracticeFilter } from './components/student/PracticeEngine';
+import { QuizEngine } from './components/student/QuizEngine';
+import { FlashcardsDeck } from './components/student/FlashcardsDeck';
+import { PastPapersLibrary } from './components/student/PastPapersLibrary';
+import { ExamSimulator } from './components/student/ExamSimulator';
+import { VirtualLabView } from './components/student/VirtualLabView';
+import { CheatSheetsView } from './components/student/CheatSheetsView';
+import { GradeTrackerView } from './components/student/GradeTrackerView';
+import { AnalyticsView } from './components/student/AnalyticsView';
+import { StudyPlannerView } from './components/student/StudyPlannerView';
+import { AITutorView } from './components/student/AITutorView';
+
+// Role Dashboards
+import { TeacherDashboard } from './components/teacher/TeacherDashboard';
+import { ParentDashboard } from './components/parent/ParentDashboard';
+import { AdminDashboard } from './components/admin/AdminDashboard';
+
+// Modals
+import { AuthModal } from './components/modals/AuthModal';
+import { OnboardingModal } from './components/modals/OnboardingModal';
+import { GlobalSearchModal } from './components/modals/GlobalSearchModal';
+import { FocusLockModal } from './components/modals/FocusLockModal';
+
+function AppContent() {
+  const { isAuthenticated, currentUser } = useAuth();
+  const {
+    selectedSubjectId,
+    setSelectedSubjectId,
+    isSwitchingSubject,
+    transitionSubject,
+  } = useStudy();
+
+  const [currentView, setCurrentView] = useState<string>('landing');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [viewingSubjectDetailId, setViewingSubjectDetailId] = useState<string | null>(null);
+
+  // Modals state
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isFocusLockOpen, setIsFocusLockOpen] = useState(false);
+  const [isEditSubjectsOpen, setIsEditSubjectsOpen] = useState(false);
+
+  // Cross-view parameters for AI Tutor pre-prompting
+  const [tutorContext, setTutorContext] = useState<{ topic?: string; subject?: string }>({});
+
+  // Past Paper Intelligence routing parameters
+  const [activeSimulatorPaperId, setActiveSimulatorPaperId] = useState<string | undefined>();
+  const [activePracticeFilter, setActivePracticeFilter] = useState<TopicPracticeFilter | undefined>();
+
+  // Keyboard shortcut listener for Cmd+K
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Public view set
+  const publicViews = ['landing', 'features', 'pricing', 'about', 'contact'];
+  const isPublic = publicViews.includes(currentView);
+
+  const handleOpenAuth = (mode: 'login' | 'register') => {
+    setAuthMode(mode);
+    setIsAuthModalOpen(true);
+  };
+
+  const handleNavigate = (view: string) => {
+    if (view === 'subjects') {
+      setViewingSubjectDetailId(null);
+    }
+    setCurrentView(view);
+    setIsSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleAskAIAboutTopic = (topic: string, subject?: string) => {
+    setTutorContext({ topic, subject });
+    handleNavigate('tutor');
+  };
+
+  const handleAskAIAboutQuestion = (qText: string, subject: string) => {
+    setTutorContext({
+      topic: `Can you guide me step-by-step through solving this question:\n"${qText}"?`,
+      subject,
+    });
+    handleNavigate('tutor');
+  };
+
+  return (
+    <div className="min-h-screen bg-stone-50 flex flex-col font-sans text-stone-900 selection:bg-indigo-100 selection:text-indigo-900">
+      {/* Global Navbar */}
+      <Navbar
+        currentView={currentView}
+        onNavigate={handleNavigate}
+        onOpenAuth={() => handleOpenAuth('login')}
+        onOpenSearch={() => setIsSearchOpen(true)}
+        onOpenFocusLock={() => setIsFocusLockOpen(true)}
+        onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+      />
+
+      {/* Main Body */}
+      {isPublic ? (
+        // Public marketing pages layout
+        <main className="flex-1">
+          {currentView === 'landing' && (
+            <LandingPage
+              onNavigate={handleNavigate}
+              onOpenAuth={() => handleOpenAuth('register')}
+              onOpenFocusLock={() => setIsFocusLockOpen(true)}
+            />
+          )}
+          {currentView === 'features' && (
+            <FeaturesPage onNavigate={handleNavigate} />
+          )}
+          {currentView === 'pricing' && (
+            <PricingPage onNavigate={handleNavigate} />
+          )}
+          {currentView === 'about' && (
+            <AboutPage onNavigate={handleNavigate} />
+          )}
+          {currentView === 'contact' && (
+            <ContactPage onNavigate={handleNavigate} />
+          )}
+        </main>
+      ) : (
+        // Authenticated learning portal layout with Dual-Drawer Sidebar
+        <div className="flex-1 flex max-w-[1600px] w-full mx-auto px-3 sm:px-4 lg:px-6 py-5 gap-5">
+          <Sidebar
+            currentView={currentView}
+            onNavigate={handleNavigate}
+            isOpen={isSidebarOpen}
+            onClose={() => setIsSidebarOpen(false)}
+            onOpenFocusLock={() => setIsFocusLockOpen(true)}
+            onOpenEditSubjects={() => setIsEditSubjectsOpen(true)}
+          />
+
+          <main className="flex-1 min-w-0 relative">
+            {/* FULL-PANE SUBJECT TRANSITION OVERLAY */}
+            <AnimatePresence>
+              {isSwitchingSubject && (
+                <motion.div
+                  key="subject-transition-overlay"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                  className="absolute inset-0 z-50 bg-stone-50/85 backdrop-blur-sm rounded-3xl flex flex-col items-center justify-start pt-28 sm:pt-36 p-6 select-none pointer-events-none"
+                >
+                  <div className="bg-white border border-stone-200/90 shadow-2xl rounded-3xl p-8 max-w-sm w-full flex flex-col items-center text-center space-y-4">
+                    {/* Animated subject icon */}
+                    <div className="w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shadow-xs">
+                      <motion.div
+                        animate={{ scale: [0.9, 1.12, 1], rotate: [0, -5, 5, 0] }}
+                        transition={{ duration: 0.4, ease: 'easeInOut' }}
+                      >
+                        {(() => {
+                          const id = transitionSubject?.id;
+                          switch (id) {
+                            case 'math':
+                              return <Calculator className="w-8 h-8 text-blue-600" />;
+                            case 'lfsc':
+                              return <Dna className="w-8 h-8 text-emerald-600" />;
+                            case 'phsc':
+                              return <Atom className="w-8 h-8 text-amber-600" />;
+                            case 'eng':
+                              return <BookOpen className="w-8 h-8 text-rose-600" />;
+                            case 'lo':
+                              return <HeartHandshake className="w-8 h-8 text-pink-600" />;
+                            case 'cat':
+                              return <Laptop className="w-8 h-8 text-indigo-600" />;
+                            default:
+                              return <BookOpen className="w-8 h-8 text-indigo-600" />;
+                          }
+                        })()}
+                      </motion.div>
+                    </div>
+
+                    {/* Bold text */}
+                    <div className="space-y-1">
+                      <h3 className="text-lg font-black tracking-tight text-stone-900">
+                        Entering {transitionSubject?.name || 'Subject'}...
+                      </h3>
+                      <p className="text-xs font-medium text-stone-500">
+                        Loading curriculum units & examination archive
+                      </p>
+                    </div>
+
+                    {/* Sleek horizontal loading bar / progress pulse */}
+                    <div className="w-full h-1.5 bg-stone-100 rounded-full overflow-hidden relative">
+                      <motion.div
+                        className="h-full bg-indigo-600 rounded-full"
+                        initial={{ width: '0%' }}
+                        animate={{ width: '100%' }}
+                        transition={{ duration: 0.38, ease: 'easeOut' }}
+                      />
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+            {/* View routing */}
+            {currentView === 'dashboard' && (
+              <StudentDashboard
+                onNavigate={handleNavigate}
+                onOpenFocusLock={() => setIsFocusLockOpen(true)}
+              />
+            )}
+
+            {currentView === 'subjects' && (
+              viewingSubjectDetailId ? (
+                <SubjectDetailView
+                  subjectId={viewingSubjectDetailId}
+                  onBack={() => setViewingSubjectDetailId(null)}
+                  onNavigate={handleNavigate}
+                />
+              ) : (
+                <SubjectsExplorer
+                  onSelectSubject={(subId) => {
+                    setSelectedSubjectId(subId);
+                    handleNavigate('notes');
+                  }}
+                  onViewDetails={(subId) => {
+                    setViewingSubjectDetailId(subId);
+                  }}
+                />
+              )
+            )}
+
+            {currentView === 'notes' && (
+              <SimpleStudyNotesView
+                onNavigate={handleNavigate}
+                onTakeQuiz={() => handleNavigate('quizzes')}
+                onAskAI={handleAskAIAboutQuestion}
+              />
+            )}
+
+            {currentView === 'practice' && (
+              <PracticeEngine
+                onNavigate={handleNavigate}
+                onAskAIAboutQuestion={handleAskAIAboutQuestion}
+                initialFilter={activePracticeFilter}
+                onClearFilter={() => setActivePracticeFilter(undefined)}
+              />
+            )}
+
+            {currentView === 'quizzes' && (
+              <QuizEngine onNavigate={handleNavigate} />
+            )}
+
+            {currentView === 'flashcards' && (
+              <FlashcardsDeck onNavigate={handleNavigate} />
+            )}
+
+            {currentView === 'papers' && (
+              <PastPapersLibrary
+                onNavigate={handleNavigate}
+                onLaunchExam={(paperId) => {
+                  setActiveSimulatorPaperId(paperId);
+                  handleNavigate('simulator');
+                }}
+                onLaunchTopicPractice={(filter) => {
+                  setActivePracticeFilter(filter);
+                  handleNavigate('practice');
+                }}
+                onAskAIAboutQuestion={handleAskAIAboutQuestion}
+              />
+            )}
+
+            {currentView === 'simulator' && (
+              <ExamSimulator
+                onNavigate={handleNavigate}
+                initialPaperId={activeSimulatorPaperId}
+                onBackToLibrary={() => handleNavigate('papers')}
+              />
+            )}
+
+            {currentView === 'labs' && (
+              <VirtualLabView onNavigate={handleNavigate} />
+            )}
+
+            {currentView === 'cheatsheets' && (
+              <CheatSheetsView onNavigate={handleNavigate} />
+            )}
+
+            {currentView === 'grades' && (
+              <GradeTrackerView onNavigate={handleNavigate} />
+            )}
+
+            {currentView === 'analytics' && (
+              <AnalyticsView
+                onNavigate={handleNavigate}
+                onAskAIAboutTopic={handleAskAIAboutTopic}
+              />
+            )}
+
+            {currentView === 'planner' && (
+              <StudyPlannerView
+                onNavigate={handleNavigate}
+                onOpenFocusLock={() => setIsFocusLockOpen(true)}
+              />
+            )}
+
+            {currentView === 'tutor' && (
+              <AITutorView
+                initialTopic={tutorContext.topic}
+                initialSubject={tutorContext.subject}
+              />
+            )}
+
+            {currentView === 'create' && (
+              <CreateYourOwnView
+                onNavigate={handleNavigate}
+                onLaunchCustomQuiz={() => handleNavigate('quizzes')}
+              />
+            )}
+
+            {currentView === 'homework' && (
+              <HomeworkView onNavigate={handleNavigate} />
+            )}
+
+            {currentView === 'teacher' && (
+              <TeacherDashboard onNavigate={handleNavigate} />
+            )}
+
+            {currentView === 'parent' && (
+              <ParentDashboard onNavigate={handleNavigate} />
+            )}
+
+            {currentView === 'admin' && (
+              <AdminDashboard onNavigate={handleNavigate} />
+            )}
+          </main>
+        </div>
+      )}
+
+      {/* Global Footer */}
+      <Footer onNavigate={handleNavigate} />
+
+      {/* Global Modals */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        initialMode={authMode}
+      />
+
+      <OnboardingModal
+        isOpen={isOnboardingOpen}
+        onClose={() => setIsOnboardingOpen(false)}
+      />
+
+      <GlobalSearchModal
+        isOpen={isSearchOpen}
+        onClose={() => setIsSearchOpen(false)}
+        onNavigate={handleNavigate}
+      />
+
+      <FocusLockModal
+        isOpen={isFocusLockOpen}
+        onClose={() => setIsFocusLockOpen(false)}
+      />
+
+      <EditSubjectsModal
+        isOpen={isEditSubjectsOpen}
+        onClose={() => setIsEditSubjectsOpen(false)}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <StudyProvider>
+        <AppContent />
+      </StudyProvider>
+    </AuthProvider>
+  );
+}

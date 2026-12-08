@@ -1,0 +1,283 @@
+import React, { useState, useEffect } from 'react';
+import { useStudy } from '../../context/StudyContext';
+import { Search, X, BookOpen, FileText, HelpCircle, Scroll, ArrowRight } from 'lucide-react';
+
+interface GlobalSearchModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onNavigate: (view: string) => void;
+}
+
+export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
+  isOpen,
+  onClose,
+  onNavigate,
+}) => {
+  const { subjects, topics, notes, questions, pastPapers, setSelectedSubjectId, setSelectedTopicId } = useStudy();
+  const [query, setQuery] = useState('');
+
+  // Keyboard shortcut listener
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        // handled in parent or toggle
+      }
+      if (e.key === 'Escape' && isOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const cleanQuery = query.toLowerCase().trim();
+
+  const matchedSubjects = cleanQuery
+    ? subjects.filter(
+        (s) =>
+          s.name.toLowerCase().includes(cleanQuery) ||
+          s.code.toLowerCase().includes(cleanQuery) ||
+          s.category.toLowerCase().includes(cleanQuery)
+      )
+    : [];
+
+  const matchedTopics = cleanQuery
+    ? topics.filter(
+        (t) =>
+          t.title.toLowerCase().includes(cleanQuery) ||
+          (t.capsReference && t.capsReference.toLowerCase().includes(cleanQuery))
+      )
+    : [];
+
+  const matchedNotes = cleanQuery
+    ? notes.filter(
+        (n) =>
+          n.title.toLowerCase().includes(cleanQuery) ||
+          n.summary.toLowerCase().includes(cleanQuery)
+      )
+    : [];
+
+  const matchedQuestions = cleanQuery
+    ? questions.filter(
+        (q) =>
+          q.questionText.toLowerCase().includes(cleanQuery) ||
+          q.capsTag.toLowerCase().includes(cleanQuery)
+      )
+    : [];
+
+  const matchedPapers = cleanQuery
+    ? pastPapers.filter(
+        (p) =>
+          p.title.toLowerCase().includes(cleanQuery) ||
+          String(p.year).includes(cleanQuery)
+      )
+    : [];
+
+  const totalResults =
+    matchedSubjects.length +
+    matchedTopics.length +
+    matchedNotes.length +
+    matchedQuestions.length +
+    matchedPapers.length;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 bg-black/60 backdrop-blur-xs p-4">
+      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-stone-200 overflow-hidden animate-in fade-in zoom-in-95">
+        {/* Search Input Bar */}
+        <div className="p-4 border-b border-stone-200 flex items-center gap-3">
+          <Search className="w-5 h-5 text-stone-400 shrink-0" />
+          <input
+            type="text"
+            autoFocus
+            placeholder="Search CAPS topics, notes, questions, formulas, or past papers..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="w-full text-sm font-medium bg-transparent focus:outline-hidden text-stone-900 placeholder:text-stone-400"
+          />
+          {query && (
+            <button
+              onClick={() => setQuery('')}
+              className="p-1 rounded-md text-stone-400 hover:text-stone-700"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+          <kbd className="text-[10px] bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded border border-stone-300 font-mono">
+            ESC
+          </kbd>
+        </div>
+
+        {/* Results Container */}
+        <div className="max-h-96 overflow-y-auto p-4 space-y-4 divide-y divide-stone-100">
+          {!cleanQuery ? (
+            <div className="py-8 text-center text-stone-400 text-xs">
+              <p className="font-semibold text-stone-600">Quick Curriculum Search</p>
+              <p className="mt-1">Try searching for: "Parabola", "Newton", "Mitosis", "Ohm's Law", or "Calculus"</p>
+            </div>
+          ) : totalResults === 0 ? (
+            <div className="py-8 text-center text-stone-400 text-xs">
+              <p className="font-semibold text-stone-600">No matching CAPS resources found</p>
+              <p className="mt-1">Check spelling or search for general concepts like "Trig" or "Algebra".</p>
+            </div>
+          ) : (
+            <>
+              {/* Subjects */}
+              {matchedSubjects.length > 0 && (
+                <div className="pt-2 first:pt-0">
+                  <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-2">Subjects</p>
+                  <div className="space-y-1">
+                    {matchedSubjects.map((s) => (
+                      <div
+                        key={s.id}
+                        onClick={() => {
+                          setSelectedSubjectId(s.id);
+                          onNavigate('subjects');
+                          onClose();
+                        }}
+                        className="p-2 rounded-xl hover:bg-indigo-50 cursor-pointer flex items-center justify-between group transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <BookOpen className="w-4 h-4 text-indigo-600" />
+                          <span className="text-xs font-bold text-stone-900 group-hover:text-indigo-700">
+                            {s.name}
+                          </span>
+                          <span className="text-[10px] text-stone-400">({s.code})</span>
+                        </div>
+                        <ArrowRight className="w-3.5 h-3.5 text-stone-300 group-hover:text-indigo-600" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Topics */}
+              {matchedTopics.length > 0 && (
+                <div className="pt-3">
+                  <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-2">Curriculum Topics</p>
+                  <div className="space-y-1">
+                    {matchedTopics.map((t) => (
+                      <div
+                        key={t.id}
+                        onClick={() => {
+                          setSelectedSubjectId(t.subjectId);
+                          setSelectedTopicId(t.id);
+                          onNavigate('subjects');
+                          onClose();
+                        }}
+                        className="p-2 rounded-xl hover:bg-indigo-50 cursor-pointer flex items-center justify-between group transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <FileText className="w-4 h-4 text-amber-600" />
+                          <div>
+                            <span className="text-xs font-bold text-stone-900 group-hover:text-indigo-700">
+                              {t.title}
+                            </span>
+                            <span className="text-[10px] text-stone-400 ml-2">Gr {t.grade} • Term {t.term}</span>
+                          </div>
+                        </div>
+                        <ArrowRight className="w-3.5 h-3.5 text-stone-300 group-hover:text-indigo-600" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Revision Notes */}
+              {matchedNotes.length > 0 && (
+                <div className="pt-3">
+                  <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-2">Revision Notes</p>
+                  <div className="space-y-1">
+                    {matchedNotes.map((n) => (
+                      <div
+                        key={n.id}
+                        onClick={() => {
+                          setSelectedSubjectId(n.subjectId);
+                          onNavigate('notes');
+                          onClose();
+                        }}
+                        className="p-2 rounded-xl hover:bg-indigo-50 cursor-pointer flex items-center justify-between group transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <FileText className="w-4 h-4 text-emerald-600" />
+                          <div>
+                            <p className="text-xs font-bold text-stone-900 group-hover:text-indigo-700">
+                              {n.title}
+                            </p>
+                            <p className="text-[11px] text-stone-500 line-clamp-1">{n.summary}</p>
+                          </div>
+                        </div>
+                        <ArrowRight className="w-3.5 h-3.5 text-stone-300 group-hover:text-indigo-600" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Questions */}
+              {matchedQuestions.length > 0 && (
+                <div className="pt-3">
+                  <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-2">Practice Questions</p>
+                  <div className="space-y-1">
+                    {matchedQuestions.map((q) => (
+                      <div
+                        key={q.id}
+                        onClick={() => {
+                          setSelectedSubjectId(q.subjectId);
+                          onNavigate('practice');
+                          onClose();
+                        }}
+                        className="p-2 rounded-xl hover:bg-indigo-50 cursor-pointer flex items-center justify-between group transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <HelpCircle className="w-4 h-4 text-rose-600" />
+                          <div>
+                            <p className="text-xs font-bold text-stone-900 line-clamp-1 group-hover:text-indigo-700">
+                              {q.questionText}
+                            </p>
+                            <span className="text-[10px] text-stone-400">{q.capsTag}</span>
+                          </div>
+                        </div>
+                        <ArrowRight className="w-3.5 h-3.5 text-stone-300 group-hover:text-indigo-600" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Past Papers */}
+              {matchedPapers.length > 0 && (
+                <div className="pt-3">
+                  <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-2">NSC Past Papers</p>
+                  <div className="space-y-1">
+                    {matchedPapers.map((p) => (
+                      <div
+                        key={p.id}
+                        onClick={() => {
+                          setSelectedSubjectId(p.subjectId);
+                          onNavigate('papers');
+                          onClose();
+                        }}
+                        className="p-2 rounded-xl hover:bg-indigo-50 cursor-pointer flex items-center justify-between group transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <Scroll className="w-4 h-4 text-indigo-600" />
+                          <span className="text-xs font-bold text-stone-900 group-hover:text-indigo-700">
+                            {p.title}
+                          </span>
+                        </div>
+                        <ArrowRight className="w-3.5 h-3.5 text-stone-300 group-hover:text-indigo-600" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
