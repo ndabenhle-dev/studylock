@@ -125,3 +125,73 @@ export const DIRTY_DOZEN_TESTS: DirtyDozenCase[] = [
     expected: 'PERMISSION_DENIED',
   },
 ];
+
+export const PAYSTACK_SECURITY_TESTS: DirtyDozenCase[] = [
+  {
+    id: 101,
+    name: 'Client Self-Marking Paystack Order as Paid',
+    operation: 'update',
+    path: '/subscriptions/ord_paystack_1',
+    auth: { uid: 'attacker_uid', email: 'attacker@school.co.za', email_verified: true },
+    payload: { paymentStatus: 'paid', gatewayProvider: 'paystack' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 102,
+    name: 'Client Creating Forged gateway_verified Subscription Order',
+    operation: 'create',
+    path: '/subscriptions/ord_forged_1',
+    auth: { uid: 'attacker_uid', email: 'attacker@school.co.za', email_verified: true },
+    payload: {
+      orderId: 'ord_forged_1',
+      uid: 'attacker_uid',
+      planId: 'ultimate',
+      paymentStatus: 'gateway_verified',
+      gatewayProvider: 'paystack',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 103,
+    name: 'Client Direct Write to /paystack_transactions',
+    operation: 'create',
+    path: '/paystack_transactions/SL_PS_FORGED_001',
+    auth: { uid: 'attacker_uid', email: 'attacker@school.co.za', email_verified: true },
+    payload: { reference: 'SL_PS_FORGED_001', uid: 'attacker_uid', status: 'paid' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 104,
+    name: 'Cross-User Read of /paystack_transactions',
+    operation: 'get',
+    path: '/paystack_transactions/SL_PS_VICTIM_001',
+    auth: { uid: 'attacker_uid', email: 'attacker@school.co.za', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 105,
+    name: 'Client Access to Server-Only /paystack_webhook_events Ledger',
+    operation: 'get',
+    path: '/paystack_webhook_events/charge_success_SL_PS_1',
+    auth: { uid: 'attacker_uid', email: 'attacker@school.co.za', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 106,
+    name: 'Client Direct Write to /mtn_momo_transactions',
+    operation: 'create',
+    path: '/mtn_momo_transactions/forged-uuid-001',
+    auth: { uid: 'attacker_uid', email: 'attacker@school.co.za', email_verified: true },
+    payload: { reference: 'forged-uuid-001', uid: 'attacker_uid', status: 'paid' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 107,
+    name: 'Client Access to Server-Only /mtn_momo_webhook_events Ledger',
+    operation: 'get',
+    path: '/mtn_momo_webhook_events/mtn_SUCCESSFUL_001',
+    auth: { uid: 'attacker_uid', email: 'attacker@school.co.za', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+];
+

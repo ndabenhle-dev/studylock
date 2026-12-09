@@ -6,8 +6,8 @@
 2. **Anti-Privilege Escalation Invariant**: Self-registering users on `/users/{userId}` MUST only be created with `role == 'student'` and `subscriptionTier == 'free'` (or omitted) and cannot mutate `role` or `subscriptionTier` during updates unless the caller is a verified administrator (`isAdmin()`).
 3. **Immutable Audit Timestamps**: `createdAt` MUST equal `request.time` on document creation and MUST remain immutable (`incoming().createdAt == existing().createdAt`) on all updates. `updatedAt` MUST equal `request.time` on both create and update.
 4. **PII Isolation & Query Enforcement**: `/users/{userId}` and `/subscriptions/{orderId}` contain client PII (`email`, `clientName`, `country`). `get` and `list` operations strictly restrict access so regular users can only read their own records, while only verified admins (`isAdmin()` for `benhlemhayise29@gmail.com`) can list all accounts, orders, or inquiries.
-5. **Payment Status & Terminal State Locking**: Clients creating `/subscriptions/{orderId}` can only create `'free_active'` (`planId == 'free'`, `amount == 0`) or `'awaiting_payment'`/`'checkout_initiated'`. Only verified admins (`isAdmin()`) can set `paymentStatus == 'paid'` and upgrade `subscriptionTier` on `/users/{userId}`.
-6. **Path ID Hardening**: All document IDs (`userId`, `activityId`, `orderId`, `inquiryId`) must match `^[a-zA-Z0-9_\-]+$` and be at most 128 characters.
+5. **Payment Status & Terminal State Locking**: Clients creating `/subscriptions/{orderId}` can only create `'free_active'` (`planId == 'free'`, `amount == 0`) or `'awaiting_payment'` without `gatewayProvider`. Paystack checkouts, verification, `/paystack_transactions/{reference}`, `/paystack_webhook_events/{eventId}`, and paid subscription activations (`subscriptionTier`, `subscriptionExpiresAt`) are written exclusively by the trusted Express backend via Firebase Admin SDK. Only manual non-Paystack orders may be manually marked `'paid'` by a verified admin (`isAdmin()`).
+6. **Path ID Hardening**: All document IDs (`userId`, `activityId`, `orderId`, `inquiryId`, `reference`, `eventId`) must match `^[a-zA-Z0-9_\-]+$` and be at most 128 characters.
 
 ---
 

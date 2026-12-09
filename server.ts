@@ -6,6 +6,29 @@ import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { getApps, getApp, initializeApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth, DecodedIdToken } from 'firebase-admin/auth';
+import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
+import {
+  PAYSTACK_RECURRING_POLICY,
+  PAYSTACK_SUPPORTED_CURRENCIES,
+  PaystackServiceError,
+  PaystackStore,
+  createFirestorePaystackStore,
+  getPaystackTransactionStatus,
+  initializePaystackCheckout,
+  isValidReferenceFormat,
+  processPaystackWebhook,
+  readPaystackConfig,
+  verifyAndSettlePaystackTransaction,
+} from './server/paystack';
+import {
+  MtnMomoStore,
+  createFirestoreMtnMomoStore,
+  initializeMtnMomoPayment,
+  processMtnMomoWebhook,
+  readMtnMomoConfig,
+  verifyMtnMomoTransaction,
+} from './server/mtnMomo';
+import { getPaymentProviderRegistry } from './server/paymentProvider';
 
 // Load local .env.local and .env without overriding already-set host/container env vars
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
@@ -190,6 +213,45 @@ function getFirebaseAdminAuth() {
   return { adminAuth: getAdminAuth(app), error: null };
 }
 
+function getFirebaseAdminPaystackStore(): { store: PaystackStore | null; error: string | null } {
+  const { projectId, error } = resolveServerFirebaseConfig();
+  if (!projectId) {
+    return { store: null, error: error || 'Missing Firebase project configuration.' };
+  }
+  const app = getApps().length ? getApp() : initializeApp({ projectId });
+  const dbId = process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim();
+  const db = dbId && dbId !== '(default)' ? getAdminFirestore(app, dbId) : getAdminFirestore(app);
+  return { store: createFirestorePaystackStore(db), error: null };
+}
+
+function getFirebaseAdminMtnStore(): { store: MtnMomoStore | null; error: string | null } {
+  const { projectId, error } = resolveServerFirebaseConfig();
+  if (!projectId) {
+    return { store: null, error: error || 'Missing Firebase project configuration.' };
+  }
+  const app = getApps().length ? getApp() : initializeApp({ projectId });
+  const dbId = process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim();
+  const db = dbId && dbId !== '(default)' ? getAdminFirestore(app, dbId) : getAdminFirestore(app);
+  return { store: createFirestoreMtnMomoStore(db), error: null };
+}
+
+function sendPaystackRouteError(res: Response, err: unknown, fallbackMessage: string) {
+  if (err instanceof PaystackServiceError) {
+    return res.status(err.statusCode).json({ error: err.message, code: err.code });
+  }
+  const errCode = (err as any)?.code;
+  const errMsg = String((err as any)?.message || '');
+  if (errCode === 7 || errMsg.includes('PERMISSION_DENIED')) {
+    return res.status(503).json({
+      error:
+        'Server Firestore access requires IAM role roles/datastore.user on the backend service account for studylock-aad57.',
+      code: 'FIRESTORE_ADMIN_PERMISSION_DENIED',
+    });
+  }
+  console.error('[StudyLock Paystack Error]', errCode || errMsg);
+  return res.status(500).json({ error: fallbackMessage });
+}
+
 async function requireFirebaseAuth(
   req: AuthenticatedRequest,
   res: Response,
@@ -240,15 +302,51 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
+  // IMPORTANT: Paystack webhook requires the raw unparsed HTTP body for HMAC-SHA512 signature verification
+  app.post(
+    '/api/payments/paystack/webhook',
+    express.raw({ type: 'application/json', limit: '256kb' }),
+    async (req: Request, res: Response) => {
+      try {
+        const paystackCfg = readPaystackConfig();
+        const { store, error: storeErr } = getFirebaseAdminPaystackStore();
+        if (!store) {
+          return res.status(503).json({ error: storeErr || 'Database store unavailable.' });
+        }
+
+        const rawBody = Buffer.isBuffer(req.body)
+          ? req.body
+          : Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {}), 'utf8');
+        const sigHeader = req.header('x-paystack-signature') || req.header('paystack-signature');
+
+        const result = await processPaystackWebhook({
+          rawBody,
+          signatureHeader: sigHeader,
+          config: paystackCfg,
+          store,
+        });
+        return res.status(200).json(result);
+      } catch (err) {
+        return sendPaystackRouteError(res, err, 'Webhook processing failed.');
+      }
+    }
+  );
+
   app.use(express.json());
 
   const { projectId, error: firebaseConfigError } = resolveServerFirebaseConfig();
   const envDiag = getClientFirebaseEnvDiagnostic();
+  const startupProviders = getPaymentProviderRegistry();
   console.info('[StudyLock Server Env Diagnostic]', {
     clientVarsPresent: envDiag.presentVarNames,
     clientVarsMissing: envDiag.missingVarNames,
+    googleCloudProject: projectId,
     serverAuthProjectConfigured: Boolean(projectId),
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    paystackEnabled: startupProviders.paystack.enabled,
+    paystackMode: startupProviders.paystack.mode,
+    mtnMomoEnabled: startupProviders.mtn_momo.enabled,
+    mtnMomoMode: startupProviders.mtn_momo.mode,
   });
   if (firebaseConfigError) {
     console.error('[StudyLock Server] Firebase Configuration Error:', firebaseConfigError);
@@ -271,22 +369,43 @@ async function startServer() {
   app.get('/api/health', (_req, res) => {
     const { projectId: activeProjectId, error: activeFirebaseError } = resolveServerFirebaseConfig();
     const healthEnvDiag = getClientFirebaseEnvDiagnostic();
+    const providers = getPaymentProviderRegistry();
     res.json({
       status: 'ok',
       service: 'StudyLock Server',
       timestamp: new Date().toISOString(),
+      googleCloudProject: activeProjectId,
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
+      paystackEnabled: providers.paystack.enabled,
+      paystackConfigured: providers.paystack.configured,
+      paystackMode: providers.paystack.mode,
+      mtnMomoEnabled: providers.mtn_momo.enabled,
+      mtnMomoConfigured: providers.mtn_momo.configured,
+      mtnMomoMode: providers.mtn_momo.mode,
       authConfigured: Boolean(activeProjectId),
       missingClientFirebaseVars: healthEnvDiag.missingVarNames,
       ...(activeFirebaseError ? { firebaseConfigError: activeFirebaseError } : {}),
     });
   });
 
-  // 2. Global Payments & Currency Config (Public, Zero Secrets)
+  // 2. Global Payments & Multi-Provider Config (Public, Zero Secrets)
   app.get('/api/payments/config', (_req, res) => {
+    const psCfg = readPaystackConfig();
+    const providers = getPaymentProviderRegistry();
     res.json({
       stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
+      googleCloudProject: resolveServerFirebaseConfig().projectId,
+      paystack: {
+        enabled: psCfg.enabled,
+        configured: psCfg.configured,
+        mode: psCfg.mode,
+        supportedCurrencies: [...PAYSTACK_SUPPORTED_CURRENCIES],
+        recurringBillingEnabled: PAYSTACK_RECURRING_POLICY.enabled,
+        recurringStatusReason: PAYSTACK_RECURRING_POLICY.reason,
+        configError: psCfg.ready ? null : psCfg.configError,
+      },
+      providers,
       currencies: Object.entries(CURRENCY_CATALOG).map(([code, meta]) => ({
         code,
         symbol: meta.symbol,
@@ -516,6 +635,257 @@ async function startServer() {
         return res.json({ stripeConfigured: true, sessions });
       } catch (err: any) {
         return res.status(500).json({ stripeConfigured: true, error: err?.message, sessions: [] });
+      }
+    }
+  );
+
+  // 5b. Paystack: Initialize Hosted Checkout (Protected, Server-Authoritative ZAR Pricing)
+  app.post(
+    '/api/payments/paystack/initialize',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const paystackCfg = readPaystackConfig();
+        const { store, error: storeErr } = getFirebaseAdminPaystackStore();
+        if (!store) {
+          return res.status(503).json({ error: storeErr || 'Database store unavailable.' });
+        }
+
+        const {
+          planId,
+          billingCycle = 'monthly',
+          currency = 'ZAR',
+          clientName = '',
+          country = 'South Africa',
+          orderId,
+          originUrl,
+        } = req.body || {};
+
+        const safeOrigin = getSafeOrigin(originUrl, req);
+        const callbackUrl = `${safeOrigin}/api/payments/paystack/callback`;
+
+        const result = await initializePaystackCheckout({
+          input: {
+            uid: req.user!.uid,
+            email: req.user?.email || '',
+            emailVerified: Boolean(req.user?.email_verified),
+            clientName: String(clientName || req.user?.name || 'Learner'),
+            country: String(country || 'South Africa'),
+            planId: String(planId || ''),
+            billingCycle: String(billingCycle || ''),
+            currency: String(currency || ''),
+            existingOrderId: typeof orderId === 'string' ? orderId : undefined,
+            callbackUrl,
+          },
+          config: paystackCfg,
+          store,
+        });
+
+        return res.json(result);
+      } catch (err) {
+        return sendPaystackRouteError(res, err, 'Could not initialize Paystack checkout.');
+      }
+    }
+  );
+
+  // 5c. Paystack: Hosted Checkout Callback (Runs independent verification before UI redirect)
+  app.get('/api/payments/paystack/callback', async (req: Request, res: Response) => {
+    const rawRef = String(req.query.reference || req.query.trxref || '').trim();
+    const safeOrigin = getSafeOrigin(undefined, req);
+
+    if (!isValidReferenceFormat(rawRef)) {
+      return res.redirect(`${safeOrigin}/?checkout=paystack_return&state=invalid_reference`);
+    }
+
+    let state = 'pending';
+    try {
+      const paystackCfg = readPaystackConfig();
+      const { store } = getFirebaseAdminPaystackStore();
+      if (store && paystackCfg.ready) {
+        const result = await verifyAndSettlePaystackTransaction({
+          reference: rawRef,
+          config: paystackCfg,
+          store,
+        });
+        state = result.verified
+          ? 'verified'
+          : result.status === 'cancelled'
+          ? 'cancelled'
+          : result.status === 'pending'
+          ? 'pending'
+          : 'failed';
+      } else {
+        state = 'pending';
+      }
+    } catch {
+      state = 'pending';
+    }
+
+    return res.redirect(
+      `${safeOrigin}/?checkout=paystack_return&reference=${encodeURIComponent(rawRef)}&state=${encodeURIComponent(state)}`
+    );
+  });
+
+  // 5d. Paystack: Authenticated Transaction Status & Independent Verification
+  app.get(
+    '/api/payments/paystack/status/:reference',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const reference = String(req.params.reference || '').trim();
+        const refreshFromProvider = String(req.query.refresh || 'true').toLowerCase() !== 'false';
+        const paystackCfg = readPaystackConfig();
+        const { store, error: storeErr } = getFirebaseAdminPaystackStore();
+        if (!store) {
+          return res.status(503).json({ error: storeErr || 'Database store unavailable.' });
+        }
+
+        const result = await getPaystackTransactionStatus({
+          reference,
+          requesterUid: req.user!.uid,
+          isAdmin: isOwnerAdminToken(req.user),
+          refreshFromProvider,
+          config: paystackCfg,
+          store,
+        });
+
+        return res.json(result);
+      } catch (err) {
+        return sendPaystackRouteError(res, err, 'Could not retrieve Paystack transaction status.');
+      }
+    }
+  );
+
+  // 5e. Paystack: Owner-Only Transactions Inspector
+  app.get(
+    '/api/admin/paystack/transactions',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (!isOwnerAdminToken(req.user)) {
+        return res.status(403).json({ error: 'Administrator access required.' });
+      }
+      const psCfg = readPaystackConfig();
+      try {
+        const { store, error: storeErr } = getFirebaseAdminPaystackStore();
+        if (!store) {
+          return res.status(503).json({
+            error: storeErr || 'Database store unavailable.',
+            transactions: [],
+          });
+        }
+        const transactions = await store.listPaystackTransactions(150);
+        return res.json({
+          paystack: {
+            enabled: psCfg.enabled,
+            configured: psCfg.configured,
+            mode: psCfg.mode,
+            recurringBillingEnabled: PAYSTACK_RECURRING_POLICY.enabled,
+            recurringStatusReason: PAYSTACK_RECURRING_POLICY.reason,
+          },
+          transactions,
+        });
+      } catch (err) {
+        return sendPaystackRouteError(res, err, 'Failed to load Paystack transactions.');
+      }
+    }
+  );
+
+  // 5f. MTN MoMo Eswatini (Prepared & Disabled Until Onboarding & Settlement Approval)
+  app.post(
+    '/api/payments/mtn-momo/initialize',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const mtnCfg = readMtnMomoConfig();
+        const { store, error: storeErr } = getFirebaseAdminMtnStore();
+        if (!store) {
+          return res.status(503).json({ error: storeErr || 'Database store unavailable.' });
+        }
+        const { planId, billingCycle = 'monthly', currency, payerMsisdn, clientName } = req.body || {};
+        const result = await initializeMtnMomoPayment({
+          input: {
+            uid: req.user!.uid,
+            email: req.user?.email || '',
+            emailVerified: Boolean(req.user?.email_verified),
+            clientName: String(clientName || req.user?.name || 'Learner'),
+            payerMsisdn: String(payerMsisdn || ''),
+            planId: String(planId || ''),
+            billingCycle: String(billingCycle || ''),
+            currency: String(currency || mtnCfg.currency),
+          },
+          config: mtnCfg,
+          store,
+        });
+        return res.status(202).json(result);
+      } catch (err) {
+        return sendPaystackRouteError(res, err, 'MTN MoMo payment initiation failed.');
+      }
+    }
+  );
+
+  app.get(
+    '/api/payments/mtn-momo/status/:reference',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const mtnCfg = readMtnMomoConfig();
+        const { store, error: storeErr } = getFirebaseAdminMtnStore();
+        if (!store) {
+          return res.status(503).json({ error: storeErr || 'Database store unavailable.' });
+        }
+        const result = await verifyMtnMomoTransaction({
+          reference: String(req.params.reference || '').trim(),
+          config: mtnCfg,
+          store,
+          requesterUid: req.user!.uid,
+          isAdmin: isOwnerAdminToken(req.user),
+        });
+        return res.json(result);
+      } catch (err) {
+        return sendPaystackRouteError(res, err, 'Failed to verify MTN MoMo transaction status.');
+      }
+    }
+  );
+
+  app.post('/api/payments/mtn-momo/webhook', async (req: Request, res: Response) => {
+    try {
+      const mtnCfg = readMtnMomoConfig();
+      const { store, error: storeErr } = getFirebaseAdminMtnStore();
+      if (!store) {
+        return res.status(503).json({ error: storeErr || 'Database store unavailable.' });
+      }
+      const result = await processMtnMomoWebhook({
+        payload: (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>,
+        config: mtnCfg,
+        store,
+      });
+      return res.status(200).json(result);
+    } catch (err) {
+      return sendPaystackRouteError(res, err, 'MTN MoMo callback failed.');
+    }
+  });
+
+  app.get(
+    '/api/admin/mtn-momo/transactions',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (!isOwnerAdminToken(req.user)) {
+        return res.status(403).json({ error: 'Administrator access required.' });
+      }
+      const mtnStatus = getPaymentProviderRegistry().mtn_momo;
+      try {
+        const { store, error: storeErr } = getFirebaseAdminMtnStore();
+        if (!store) {
+          return res.status(503).json({
+            error: storeErr || 'Database store unavailable.',
+            provider: mtnStatus,
+            transactions: [],
+          });
+        }
+        const transactions = await store.listMtnTransactions(100);
+        return res.json({ provider: mtnStatus, transactions });
+      } catch (err) {
+        return sendPaystackRouteError(res, err, 'Failed to load MTN MoMo transactions.');
       }
     }
   );

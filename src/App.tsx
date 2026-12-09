@@ -23,7 +23,11 @@ import {
   IOS_SPRING,
 } from './components/common/MotionPrimitives';
 import { GlassyIcon, GlassTone } from './components/common/GlassyIcon';
-import { verifyCheckoutReturn } from './services/payments';
+import {
+  PaystackVerifyStatusResponse,
+  fetchPaystackTransactionStatus,
+  verifyCheckoutReturn,
+} from './services/payments';
 
 // Layout
 import { Navbar } from './components/layout/Navbar';
@@ -109,6 +113,7 @@ function AppContent() {
     cloudSyncStatus,
     resendVerificationEmail,
     refreshVerificationStatus,
+    refreshProfileFromCloud,
   } = useAuth();
   const {
     setSelectedSubjectId,
@@ -133,17 +138,81 @@ function AppContent() {
     type: 'success' | 'cancelled';
     message: string;
   } | null>(null);
+  const [paystackReturnStatus, setPaystackReturnStatus] =
+    useState<PaystackVerifyStatusResponse | null>(null);
 
   const [tutorContext, setTutorContext] = useState<{ topic?: string; subject?: string }>({});
   const [activeSimulatorPaperId, setActiveSimulatorPaperId] = useState<string | undefined>();
   const [activePracticeFilter, setActivePracticeFilter] = useState<TopicPracticeFilter | undefined>();
 
-  // Handle Stripe Checkout Return URL query parameters cleanly
+  // Handle Stripe & Paystack Checkout Return URL query parameters cleanly
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const checkoutState = params.get('checkout');
     const sessionId = params.get('session_id');
     const orderId = params.get('order_id');
+    const psRef = (params.get('reference') || params.get('trxref') || '').trim();
+    const psState = params.get('state');
+
+    if (checkoutState === 'paystack_return' || (!checkoutState && psRef)) {
+      if (psState === 'invalid_reference' || !psRef) {
+        setCheckoutBanner({
+          type: 'cancelled',
+          message: 'Paystack return did not include a valid transaction reference.',
+        });
+        setCurrentView('pricing');
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return;
+      }
+
+      if (!authReady) return;
+
+      if (!firebaseUser) {
+        setCheckoutBanner({
+          type: 'cancelled',
+          message: `Sign in with your StudyLock account to view verification status for reference ${psRef}.`,
+        });
+        setCurrentView('pricing');
+        return;
+      }
+
+      fetchPaystackTransactionStatus(psRef, true)
+        .then(async (res) => {
+          setPaystackReturnStatus(res);
+          if (res.verified) {
+            await refreshProfileFromCloud();
+            setCheckoutBanner({
+              type: 'success',
+              message: `Paystack payment verified (${res.reference}). Your ${res.planId} plan is active.`,
+            });
+          } else if (res.status === 'pending' || res.status === 'checkout_initiated') {
+            setCheckoutBanner({
+              type: 'cancelled',
+              message: `Payment ${res.reference} is still pending confirmation from Paystack.`,
+            });
+          } else if (res.status === 'cancelled') {
+            setCheckoutBanner({
+              type: 'cancelled',
+              message: 'Paystack checkout was cancelled before payment completed.',
+            });
+          } else {
+            setCheckoutBanner({
+              type: 'cancelled',
+              message: res.failureReason || `Payment verification returned ${res.status}.`,
+            });
+          }
+          setCurrentView('pricing');
+          window.history.replaceState({}, document.title, window.location.pathname);
+        })
+        .catch((err: any) => {
+          setCheckoutBanner({
+            type: 'cancelled',
+            message: err?.message || `Unable to verify Paystack transaction ${psRef}.`,
+          });
+          setCurrentView('pricing');
+        });
+      return;
+    }
 
     if (checkoutState === 'cancelled') {
       setCheckoutBanner({
@@ -168,7 +237,7 @@ function AppContent() {
           // Leave params or notify politely
         });
     }
-  }, [firebaseUser]);
+  }, [authReady, firebaseUser, refreshProfileFromCloud]);
 
   // Keyboard shortcut listener for Cmd+K
   useEffect(() => {
@@ -384,7 +453,12 @@ function AppContent() {
                   <FeaturesPage onNavigate={handleNavigate} onOpenAuth={() => handleOpenAuth('register')} />
                 )}
                 {currentView === 'pricing' && (
-                  <PricingPage onNavigate={handleNavigate} onOpenAuth={() => handleOpenAuth('register')} />
+                  <PricingPage
+                    onNavigate={handleNavigate}
+                    onOpenAuth={() => handleOpenAuth('register')}
+                    paystackReturnStatus={paystackReturnStatus}
+                    onUpdatePaystackReturnStatus={setPaystackReturnStatus}
+                  />
                 )}
                 {currentView === 'about' && (
                   <AboutPage onNavigate={handleNavigate} onOpenAuth={() => handleOpenAuth('register')} />

@@ -11,6 +11,8 @@ import {
   Loader2,
   ArrowRight,
   RefreshCw,
+  CreditCard,
+  Lock,
 } from 'lucide-react';
 import { LiquidCard, IOS_SPRING } from '../common/MotionPrimitives';
 import { GlassyIcon } from '../common/GlassyIcon';
@@ -18,19 +20,25 @@ import { useAuth } from '../../context/AuthContext';
 import { BillingCycle, PlanId, SubscriptionOrder } from '../../types';
 import {
   CurrencyMeta,
+  ExtendedPaymentsConfig,
   GLOBAL_CURRENCIES,
   WORLD_COUNTRIES,
   PLAN_USD_CATALOG,
+  PaystackVerifyStatusResponse,
   computePlanPrice,
   createSubscriptionOrderInCloud,
   detectCurrencyForCountry,
   fetchPaymentsConfig,
+  fetchPaystackTransactionStatus,
   formatMoney,
+  initializePaystackCheckout,
 } from '../../services/payments';
 
 interface PricingPageProps {
   onNavigate: (view: string) => void;
   onOpenAuth?: () => void;
+  paystackReturnStatus?: PaystackVerifyStatusResponse | null;
+  onUpdatePaystackReturnStatus?: (next: PaystackVerifyStatusResponse | null) => void;
 }
 
 interface PlanDisplay {
@@ -100,7 +108,12 @@ const PLANS: PlanDisplay[] = [
   },
 ];
 
-export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth }) => {
+export const PricingPage: React.FC<PricingPageProps> = ({
+  onNavigate,
+  onOpenAuth,
+  paystackReturnStatus,
+  onUpdatePaystackReturnStatus,
+}) => {
   const {
     currentUser,
     firebaseUser,
@@ -113,6 +126,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth
 
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const [currencies, setCurrencies] = useState<CurrencyMeta[]>(GLOBAL_CURRENCIES);
+  const [paymentsConfig, setPaymentsConfig] = useState<ExtendedPaymentsConfig | null>(null);
   const [selectedCurrency, setSelectedCurrency] = useState<string>(() =>
     detectCurrencyForCountry(currentUser.country || 'South Africa')
   );
@@ -123,12 +137,15 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth
   const [clientCountry, setClientCountry] = useState(currentUser.country || 'South Africa');
   const [clientNotes, setClientNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isInitiatingPaystack, setIsInitiatingPaystack] = useState(false);
   const [isCheckingVerify, setIsCheckingVerify] = useState(false);
+  const [isRecheckingReturn, setIsRecheckingReturn] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [completedOrder, setCompletedOrder] = useState<SubscriptionOrder | null>(null);
 
   useEffect(() => {
     fetchPaymentsConfig().then((cfg) => {
+      setPaymentsConfig(cfg);
       if (cfg.currencies && cfg.currencies.length > 0) {
         setCurrencies(cfg.currencies);
       }
@@ -203,7 +220,62 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth
     }
   };
 
+  const handlePaystackCheckout = async () => {
+    if (!checkoutPlan || checkoutPlan === 'free' || !firebaseUser) return;
+    if (!firebaseUser.emailVerified) {
+      setCheckoutError('Please verify your email address first before paying with Paystack.');
+      return;
+    }
+    if (!clientName.trim()) {
+      setCheckoutError('Please enter your full name before proceeding to Paystack.');
+      return;
+    }
+    if (selectedCurrency !== 'ZAR') {
+      setCheckoutError('Paystack checkout currently supports ZAR (South African Rand) only.');
+      return;
+    }
+
+    setIsInitiatingPaystack(true);
+    setCheckoutError(null);
+    try {
+      const result = await initializePaystackCheckout({
+        planId: checkoutPlan,
+        billingCycle,
+        currency: 'ZAR',
+        clientName: clientName.trim(),
+        country: clientCountry,
+      });
+      window.location.assign(result.authorizationUrl);
+    } catch (err: any) {
+      setCheckoutError(err?.message || 'Could not initialize Paystack checkout.');
+      setIsInitiatingPaystack(false);
+    }
+  };
+
+  const handleRecheckPaystackReturn = async () => {
+    if (!paystackReturnStatus?.reference) return;
+    setIsRecheckingReturn(true);
+    try {
+      const updated = await fetchPaystackTransactionStatus(paystackReturnStatus.reference, true);
+      onUpdatePaystackReturnStatus?.(updated);
+      if (updated.verified) {
+        await refreshProfileFromCloud();
+      }
+    } catch {
+      // Retain existing status display
+    } finally {
+      setIsRecheckingReturn(false);
+    }
+  };
+
   const activeCurrencyMeta = currencies.find((c) => c.code === selectedCurrency) || GLOBAL_CURRENCIES[0];
+  const paystackCfg = paymentsConfig?.paystack;
+  const isPaystackReadyForZar = Boolean(
+    paymentsConfig?.backendReachable &&
+      paystackCfg?.enabled &&
+      paystackCfg?.configured &&
+      selectedCurrency === 'ZAR'
+  );
 
   return (
     <div className="min-h-screen py-12 sm:py-20">
@@ -281,6 +353,85 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth
             </div>
           </div>
         </div>
+
+        {/* Paystack Return Verification Summary Card */}
+        {paystackReturnStatus && (
+          <LiquidCard className="p-5 mb-10 max-w-3xl mx-auto border-indigo-400/40">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-cyan-400">
+                    Paystack Payment Verification
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                      paystackReturnStatus.status === 'paid'
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : paystackReturnStatus.status === 'pending' ||
+                          paystackReturnStatus.status === 'checkout_initiated'
+                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                    }`}
+                  >
+                    {paystackReturnStatus.status}
+                  </span>
+                </div>
+                <p className="text-sm font-bold text-stone-900 dark:text-white">
+                  {paystackReturnStatus.verified
+                    ? `${PLAN_USD_CATALOG[paystackReturnStatus.planId].name} (${paystackReturnStatus.billingCycle}) Activated`
+                    : paystackReturnStatus.status === 'pending' ||
+                      paystackReturnStatus.status === 'checkout_initiated'
+                    ? 'Payment is awaiting final confirmation from Paystack'
+                    : paystackReturnStatus.status === 'cancelled'
+                    ? 'Checkout was cancelled before payment completed'
+                    : 'Payment verification failed — subscription was not activated'}
+                </p>
+                <p className="text-xs text-stone-600 dark:text-zinc-400 font-mono">
+                  Ref: {paystackReturnStatus.reference} · {formatMoney(paystackReturnStatus.amount, paystackReturnStatus.currency)} ({paystackReturnStatus.currency})
+                  {paystackReturnStatus.subscriptionExpiresAt
+                    ? ` · Active until ${new Date(paystackReturnStatus.subscriptionExpiresAt).toLocaleDateString()}`
+                    : ''}
+                </p>
+                {paystackReturnStatus.failureReason && !paystackReturnStatus.verified && (
+                  <p className="text-xs text-rose-600 dark:text-rose-300">
+                    {paystackReturnStatus.failureReason}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {(paystackReturnStatus.status === 'pending' ||
+                  paystackReturnStatus.status === 'checkout_initiated') && (
+                  <button
+                    type="button"
+                    disabled={isRecheckingReturn}
+                    onClick={handleRecheckPaystackReturn}
+                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isRecheckingReturn ? 'animate-spin' : ''}`} />
+                    <span>Re-check Status</span>
+                  </button>
+                )}
+                {paystackReturnStatus.verified && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('dashboard')}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+                  >
+                    Open Workspace
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onUpdatePaystackReturnStatus?.(null)}
+                  className="p-2 rounded-xl ios-glass text-stone-500 dark:text-zinc-400"
+                  aria-label="Dismiss Paystack verification status"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </LiquidCard>
+        )}
 
         {/* Pricing Cards */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-16 items-stretch">
@@ -672,10 +823,110 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth
                     />
                   </div>
 
+                  {checkoutPlan !== 'free' && (
+                    <div className="space-y-3">
+                      <div className="p-4 rounded-2xl border border-indigo-500/25 bg-indigo-500/5 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <CreditCard className="w-4 h-4 text-indigo-600 dark:text-cyan-400" />
+                            <span className="font-bold text-stone-900 dark:text-white">
+                              Paystack South Africa (Hosted Checkout · ZAR)
+                            </span>
+                          </div>
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase bg-stone-200/70 dark:bg-white/[0.08] text-stone-700 dark:text-zinc-300">
+                            {paystackCfg?.mode === 'live' ? 'Live' : 'Test Mode'}
+                          </span>
+                        </div>
+
+                        {!paymentsConfig?.backendReachable ? (
+                          <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
+                            Online Paystack checkout requires the StudyLock Express backend (unavailable on static hosting). You can still save a manual registration record below.
+                          </p>
+                        ) : !paystackCfg?.enabled || !paystackCfg?.configured ? (
+                          <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
+                            {paystackCfg?.configError ||
+                              'Online Paystack payments are currently disabled during development pending adult merchant onboarding and South African payout bank setup.'}
+                          </p>
+                        ) : selectedCurrency !== 'ZAR' ? (
+                          <div className="space-y-2">
+                            <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
+                              Paystack South Africa currently supports <strong>ZAR (South African Rand)</strong> only. Switch currency to ZAR to continue to Paystack Hosted Checkout, or save a manual registration record below.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedCurrency('ZAR')}
+                              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px]"
+                            >
+                              Switch Currency to ZAR (R)
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-stone-600 dark:text-zinc-300 leading-relaxed">
+                            Redirects securely to Paystack Hosted Checkout, which displays the payment methods approved on the merchant account (Visa, Mastercard, American Express, International Cards, Instant EFT via Ozow, Capitec Pay, Apple Pay, Google Pay, and QR).
+                          </p>
+                        )}
+
+                        <p className="text-[10px] text-stone-500 dark:text-zinc-400 flex items-center gap-1.5">
+                          <Lock className="w-3 h-3 shrink-0" />
+                          <span>
+                            One-time ZAR payment only (recurring disabled). Card details and PINs are never collected in StudyLock.
+                          </span>
+                        </p>
+
+                        <button
+                          type="button"
+                          disabled={!isPaystackReadyForZar || isInitiatingPaystack || isSubmitting}
+                          onClick={handlePaystackCheckout}
+                          className="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-all"
+                        >
+                          {isInitiatingPaystack ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Redirecting to Paystack...</span>
+                            </>
+                          ) : (
+                            <>
+                              <CreditCard className="w-4 h-4" />
+                              <span>
+                                {paystackCfg?.enabled
+                                  ? selectedCurrency === 'ZAR'
+                                    ? `Pay ${formatMoney(
+                                        computePlanPrice(checkoutPlan, billingCycle, 'ZAR', currencies).amount,
+                                        'ZAR'
+                                      )} via Paystack Hosted Checkout`
+                                    : 'Pay with Paystack (ZAR Only)'
+                                  : 'Paystack Checkout (Disabled in Development)'}
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      {/* Separate MTN MoMo Eswatini Planned Provider Status (No active payment button until verified) */}
+                      <div className="px-3.5 py-2.5 rounded-xl border border-stone-200/80 dark:border-white/10 bg-stone-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2 text-[11px]">
+                        <div>
+                          <span className="font-bold text-stone-800 dark:text-zinc-200">
+                            MTN MoMo Eswatini
+                          </span>
+                          <p className="text-[10px] text-stone-500 dark:text-zinc-400">
+                            Separate planned provider — disabled pending merchant onboarding &amp; South African settlement approval.
+                          </p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase bg-stone-200/80 dark:bg-white/[0.08] text-stone-600 dark:text-zinc-400 shrink-0">
+                          Disabled
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
                   <button
                     type="submit"
-                    disabled={isSubmitting}
-                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60 text-white font-extrabold text-xs shadow-[0_10px_28px_-6px_rgba(99,102,241,0.65)] flex items-center justify-center gap-2 transition-all"
+                    disabled={isSubmitting || isInitiatingPaystack}
+                    className={`w-full py-3 rounded-2xl font-extrabold text-xs flex items-center justify-center gap-2 transition-all disabled:opacity-60 ${
+                      checkoutPlan === 'free'
+                        ? 'bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-[0_10px_28px_-6px_rgba(99,102,241,0.65)]'
+                        : 'ios-glass text-stone-800 dark:text-white hover:border-indigo-400/40'
+                    }`}
                   >
                     {isSubmitting ? (
                       <>
@@ -690,7 +941,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth
                     ) : (
                       <>
                         <ShieldCheck className="w-4 h-4" />
-                        <span>Save Subscription Record</span>
+                        <span>Save Manual Registration Record</span>
                       </>
                     )}
                   </button>

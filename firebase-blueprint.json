@@ -58,6 +58,17 @@
           "enum": ["free", "advanced", "ultimate"],
           "description": "Active subscription tier."
         },
+        "subscriptionExpiresAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO-8601 expiry timestamp set by server-side payment verification."
+        },
+        "activeOrderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Most recent verified subscription order ID."
+        },
         "enrolledSubjectIds": {
           "type": "array",
           "description": "Enrolled subject IDs (bounded to max 15 items)."
@@ -190,7 +201,7 @@
         },
         "paymentStatus": {
           "type": "string",
-          "enum": ["free_active", "awaiting_payment", "checkout_initiated", "gateway_verified", "paid", "cancelled"]
+          "enum": ["free_active", "awaiting_payment", "checkout_initiated", "gateway_verified", "paid", "failed", "refunded", "cancelled"]
         },
         "paymentReference": {
           "type": "string",
@@ -204,6 +215,10 @@
         "gatewaySessionId": {
           "type": "string",
           "maxLength": 200
+        },
+        "subscriptionExpiresAt": {
+          "type": "string",
+          "maxLength": 64
         },
         "notes": {
           "type": "string",
@@ -300,6 +315,94 @@
         }
       },
       "required": ["email", "grantedAt"]
+    },
+    "PaystackTransaction": {
+      "title": "PaystackTransaction",
+      "description": "Server-managed Paystack checkout and independent verification record.",
+      "type": "object",
+      "properties": {
+        "reference": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "country": { "type": "string", "maxLength": 80 },
+        "planId": { "type": "string", "enum": ["advanced", "ultimate"] },
+        "planName": { "type": "string", "maxLength": 64 },
+        "billingCycle": { "type": "string", "enum": ["monthly", "annual"] },
+        "amountMinorUnits": { "type": "number" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["ZAR"] },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "checkout_initiated", "paid", "failed", "cancelled", "amount_mismatch", "currency_mismatch"]
+        },
+        "gateway": { "type": "string", "enum": ["paystack"] },
+        "mode": { "type": "string", "enum": ["test", "live"] },
+        "refundStatus": { "type": "string", "enum": ["none", "pending", "processed"] },
+        "recurringBilling": { "type": "boolean" },
+        "subscriptionExpiresAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reference", "orderId", "uid", "customerEmail", "planId", "billingCycle",
+        "amountMinorUnits", "amount", "currency", "status", "gateway", "mode",
+        "refundStatus", "recurringBilling", "createdAt", "updatedAt"
+      ]
+    },
+    "PaystackWebhookEvent": {
+      "title": "PaystackWebhookEvent",
+      "description": "Idempotency ledger for processed Paystack webhook events (server-only).",
+      "type": "object",
+      "properties": {
+        "event": { "type": "string", "maxLength": 64 },
+        "reference": { "type": "string", "maxLength": 128 },
+        "processedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["event", "reference", "processedAt"]
+    },
+    "MtnMomoTransaction": {
+      "title": "MtnMomoTransaction",
+      "description": "Server-managed MTN MoMo Eswatini Collection payment record.",
+      "type": "object",
+      "properties": {
+        "reference": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "payerMsisdn": { "type": "string", "maxLength": 32 },
+        "planId": { "type": "string", "enum": ["advanced", "ultimate"] },
+        "planName": { "type": "string", "maxLength": 64 },
+        "billingCycle": { "type": "string", "enum": ["monthly", "annual"] },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["EUR", "SZL"] },
+        "targetEnvironment": { "type": "string", "enum": ["sandbox", "mtnswaziland"] },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "paid", "failed", "amount_mismatch", "currency_mismatch"]
+        },
+        "gateway": { "type": "string", "enum": ["mtn_momo"] },
+        "mode": { "type": "string", "enum": ["test", "live"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reference", "orderId", "uid", "payerMsisdn", "planId", "billingCycle",
+        "amount", "currency", "targetEnvironment", "status", "gateway", "mode", "createdAt", "updatedAt"
+      ]
+    },
+    "MtnMomoWebhookEvent": {
+      "title": "MtnMomoWebhookEvent",
+      "description": "Server-only MTN MoMo callback idempotency ledger.",
+      "type": "object",
+      "properties": {
+        "event": { "type": "string", "maxLength": 64 },
+        "reference": { "type": "string", "maxLength": 128 },
+        "processedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["event", "reference", "processedAt"]
     }
   },
   "firestore": {
@@ -314,6 +417,22 @@
     "/subscriptions/{orderId}": {
       "schema": { "$ref": "#/entities/SubscriptionOrder" },
       "description": "Client subscription registrations and global payment orders visible to owner admin."
+    },
+    "/paystack_transactions/{reference}": {
+      "schema": { "$ref": "#/entities/PaystackTransaction" },
+      "description": "Server-controlled Paystack payment attempts and verified receipts."
+    },
+    "/paystack_webhook_events/{eventId}": {
+      "schema": { "$ref": "#/entities/PaystackWebhookEvent" },
+      "description": "Server-only Paystack webhook replay-protection ledger."
+    },
+    "/mtn_momo_transactions/{reference}": {
+      "schema": { "$ref": "#/entities/MtnMomoTransaction" },
+      "description": "Server-controlled MTN MoMo Eswatini transactions."
+    },
+    "/mtn_momo_webhook_events/{eventId}": {
+      "schema": { "$ref": "#/entities/MtnMomoWebhookEvent" },
+      "description": "Server-only MTN MoMo callback replay-protection ledger."
     },
     "/inquiries/{inquiryId}": {
       "schema": { "$ref": "#/entities/ContactInquiry" },

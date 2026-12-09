@@ -20,6 +20,9 @@ import {
 import {
   BillingCycle,
   ContactInquiryRecord,
+  PaymentsConfigResponse,
+  PaystackTransactionRecord,
+  PaystackTxStatus,
   PlanId,
   SubscriptionOrder,
 } from '../types';
@@ -146,6 +149,26 @@ export function formatMoney(amount: number, currencyCode: string): string {
   return `${symbol}${amount.toFixed(2)}`;
 }
 
+function getApiBaseUrl(): string {
+  const configured =
+    typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_BASE_URL
+      ? String((import.meta as any).env.VITE_API_BASE_URL).trim()
+      : '';
+  return configured.replace(/\/+$/, '');
+}
+
+async function parseJsonSafe(res: Response): Promise<any> {
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    return null;
+  }
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 async function getBearerHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -157,16 +180,202 @@ async function getBearerHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
-export async function fetchPaymentsConfig(): Promise<{
-  stripeConfigured: boolean;
-  currencies: CurrencyMeta[];
-}> {
+const DEFAULT_PAYSTACK_PUBLIC_CONFIG: PaymentsConfigResponse['paystack'] = {
+  enabled: false,
+  configured: false,
+  mode: 'test',
+  supportedCurrencies: ['ZAR'],
+  recurringBillingEnabled: false,
+  recurringStatusReason:
+    'Recurring subscriptions are disabled until South African merchant eligibility and Paystack Plan/Subscription support are confirmed by the adult merchant owner.',
+  configError: 'Payment backend API is unreachable on this static host.',
+};
+
+const DEFAULT_PROVIDERS_CONFIG: PaymentsConfigResponse['providers'] = {
+  paystack: {
+    id: 'paystack',
+    displayName: 'Paystack South Africa',
+    market: 'South Africa',
+    enabled: false,
+    configured: false,
+    verified: false,
+    ready: false,
+    mode: 'test',
+    supportedCurrencies: ['ZAR'],
+    checkoutType: 'hosted_redirect',
+    recurringBillingEnabled: false,
+    recurringStatusReason:
+      'Recurring subscriptions are disabled until South African merchant eligibility and Paystack Plan/Subscription support are confirmed by the adult merchant owner.',
+    settlementPolicy:
+      'Funds settle directly to the adult merchant owner’s approved South African payout bank account configured in Paystack.',
+    hostedMethodsNotice:
+      'Available checkout methods (Visa, Mastercard, American Express, International Cards, Instant EFT via Ozow, Capitec Pay, Apple Pay, Google Pay, QR payments) are rendered by Paystack Hosted Checkout once approved.',
+    merchantApprovedMethods: [],
+    configError: 'Payment backend API is unreachable on this static host.',
+  },
+  mtn_momo: {
+    id: 'mtn_momo',
+    displayName: 'MTN MoMo Eswatini',
+    market: 'Eswatini',
+    enabled: false,
+    configured: false,
+    verified: false,
+    ready: false,
+    mode: 'test',
+    supportedCurrencies: ['EUR'],
+    checkoutType: 'mobile_wallet_push',
+    recurringBillingEnabled: false,
+    recurringStatusReason:
+      'MTN MoMo Eswatini is disabled until merchant onboarding, MTN approval, and South African bank settlement eligibility are confirmed.',
+    settlementPolicy:
+      'Requires MTN Eswatini business onboarding and confirmation of South African cross-border settlement eligibility.',
+    hostedMethodsNotice:
+      'Prepared separately from Paystack; disabled until onboarding and settlement approval complete.',
+    merchantApprovedMethods: [],
+    configError: 'MTN MoMo Eswatini is disabled pending onboarding and credentials.',
+  },
+};
+
+export interface ExtendedPaymentsConfig extends PaymentsConfigResponse {
+  backendReachable: boolean;
+}
+
+export async function fetchPaymentsConfig(): Promise<ExtendedPaymentsConfig> {
   try {
-    const res = await fetch('/api/payments/config');
-    if (!res.ok) throw new Error('Config unavailable');
-    return await res.json();
+    const res = await fetch(`${getApiBaseUrl()}/api/payments/config`);
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data || !Array.isArray(data.currencies)) {
+      throw new Error('Payment config unavailable');
+    }
+    return {
+      stripeConfigured: Boolean(data.stripeConfigured),
+      googleCloudProject: data.googleCloudProject || null,
+      paystack: data.paystack || DEFAULT_PAYSTACK_PUBLIC_CONFIG,
+      providers: data.providers || DEFAULT_PROVIDERS_CONFIG,
+      currencies: data.currencies,
+      backendReachable: true,
+    };
   } catch {
-    return { stripeConfigured: false, currencies: GLOBAL_CURRENCIES };
+    return {
+      stripeConfigured: false,
+      googleCloudProject: null,
+      paystack: DEFAULT_PAYSTACK_PUBLIC_CONFIG,
+      providers: DEFAULT_PROVIDERS_CONFIG,
+      currencies: GLOBAL_CURRENCIES,
+      backendReachable: false,
+    };
+  }
+}
+
+export interface PaystackInitializeResponse {
+  authorizationUrl: string;
+  accessCode: string;
+  reference: string;
+  orderId: string;
+  amount: number;
+  amountMinorUnits: number;
+  currency: 'ZAR';
+  mode: 'test' | 'live';
+  recurringBilling: false;
+}
+
+export interface PaystackVerifyStatusResponse {
+  verified: boolean;
+  alreadyVerified: boolean;
+  reference: string;
+  orderId: string;
+  planId: Exclude<PlanId, 'free'>;
+  billingCycle: Exclude<BillingCycle, 'free'>;
+  amount: number;
+  currency: 'ZAR';
+  status: PaystackTxStatus;
+  subscriptionExpiresAt: string | null;
+  failureReason: string | null;
+}
+
+export async function initializePaystackCheckout(params: {
+  planId: Exclude<PlanId, 'free'>;
+  billingCycle: Exclude<BillingCycle, 'free'>;
+  currency: string;
+  clientName: string;
+  country: string;
+  orderId?: string;
+}): Promise<PaystackInitializeResponse> {
+  if (params.currency.toUpperCase() !== 'ZAR') {
+    throw new Error('Paystack checkout currently supports ZAR (South African Rand) only.');
+  }
+  const headers = await getBearerHeaders();
+  const res = await fetch(`${getApiBaseUrl()}/api/payments/paystack/initialize`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      ...params,
+      currency: 'ZAR',
+      originUrl: window.location.origin,
+    }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok) {
+    throw new Error(
+      data?.error ||
+        (res.status === 404 || !data
+          ? 'Paystack backend API is not reachable from this static host. Use the Express/Cloud Run backend for Paystack checkout.'
+          : 'Could not initialize Paystack checkout.')
+    );
+  }
+  if (!data?.authorizationUrl || !data?.reference) {
+    throw new Error('Invalid initialization response received from payment server.');
+  }
+  return data as PaystackInitializeResponse;
+}
+
+export async function fetchPaystackTransactionStatus(
+  reference: string,
+  refresh = true
+): Promise<PaystackVerifyStatusResponse> {
+  const headers = await getBearerHeaders();
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/payments/paystack/status/${encodeURIComponent(reference)}?refresh=${
+      refresh ? 'true' : 'false'
+    }`,
+    {
+      method: 'GET',
+      headers,
+    }
+  );
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data) {
+    throw new Error(data?.error || 'Unable to verify Paystack transaction status.');
+  }
+  return data as PaystackVerifyStatusResponse;
+}
+
+export async function fetchPaystackTransactionsForAdmin(): Promise<{
+  paystack: PaymentsConfigResponse['paystack'];
+  transactions: PaystackTransactionRecord[];
+  error?: string;
+}> {
+  const headers = await getBearerHeaders();
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/admin/paystack/transactions`, { headers });
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data) {
+      return {
+        paystack: DEFAULT_PAYSTACK_PUBLIC_CONFIG,
+        transactions: [],
+        error: data?.error || `Unable to reach Paystack admin API (HTTP ${res.status}).`,
+      };
+    }
+    return {
+      paystack: data.paystack || DEFAULT_PAYSTACK_PUBLIC_CONFIG,
+      transactions: Array.isArray(data.transactions) ? data.transactions : [],
+    };
+  } catch (err: any) {
+    return {
+      paystack: DEFAULT_PAYSTACK_PUBLIC_CONFIG,
+      transactions: [],
+      error: err?.message || 'Paystack admin API is unreachable.',
+    };
   }
 }
 
@@ -341,6 +550,7 @@ export async function fetchAllSubscriptionsForAdmin(): Promise<SubscriptionOrder
         paymentReference: data.paymentReference || '',
         gatewayProvider: data.gatewayProvider,
         gatewaySessionId: data.gatewaySessionId,
+        subscriptionExpiresAt: data.subscriptionExpiresAt || null,
         notes: data.notes,
         createdAt: formatTs(data.createdAt),
         updatedAt: formatTs(data.updatedAt),
@@ -355,8 +565,14 @@ export async function updateSubscriptionAsAdmin(
   orderId: string,
   targetUid: string,
   planId: PlanId,
-  newStatus: 'paid' | 'cancelled'
+  newStatus: 'paid' | 'cancelled',
+  gatewayProvider?: string
 ): Promise<void> {
+  if ((gatewayProvider === 'paystack' || gatewayProvider === 'mtn_momo') && newStatus === 'paid') {
+    throw new Error(
+      'Gateway-backed orders cannot be manually marked as paid. Use server-side gateway verification instead.'
+    );
+  }
   const { db } = requireFirebaseServices();
   const orderPath = `subscriptions/${orderId}`;
   try {
@@ -386,7 +602,7 @@ export async function fetchStripeSessionsForAdmin(): Promise<{
   sessions: any[];
 }> {
   const headers = await getBearerHeaders();
-  const res = await fetch('/api/admin/payments', { headers });
+  const res = await fetch(`${getApiBaseUrl()}/api/admin/payments`, { headers });
   if (!res.ok) {
     return { stripeConfigured: false, sessions: [] };
   }

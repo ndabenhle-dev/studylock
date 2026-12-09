@@ -50,6 +50,8 @@ export interface UserProfile {
     strictLockDefault: boolean;
   };
   subscriptionTier: 'free' | 'advanced' | 'ultimate';
+  subscriptionExpiresAt?: string | null;
+  activeOrderId?: string | null;
   streakDays: number;
   studyStreakDays?: number;
   totalStudyMinutes: number;
@@ -67,6 +69,8 @@ export type PaymentStatus =
   | 'checkout_initiated'
   | 'gateway_verified'
   | 'paid'
+  | 'failed'
+  | 'refunded'
   | 'cancelled';
 
 export interface SubscriptionOrder {
@@ -84,9 +88,86 @@ export interface SubscriptionOrder {
   paymentReference: string;
   gatewayProvider?: string;
   gatewaySessionId?: string;
+  subscriptionExpiresAt?: string | null;
   notes?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type PaystackTxStatus =
+  | 'pending'
+  | 'checkout_initiated'
+  | 'paid'
+  | 'failed'
+  | 'cancelled'
+  | 'amount_mismatch'
+  | 'currency_mismatch';
+
+export interface PaystackTransactionRecord {
+  reference: string;
+  orderId: string;
+  uid: string;
+  customerEmail: string;
+  clientName: string;
+  country: string;
+  planId: Exclude<PlanId, 'free'>;
+  planName: string;
+  billingCycle: Exclude<BillingCycle, 'free'>;
+  amountMinorUnits: number;
+  amount: number;
+  currency: 'ZAR';
+  status: PaystackTxStatus;
+  gateway: 'paystack';
+  mode: 'test' | 'live';
+  refundStatus: 'none' | 'pending' | 'processed';
+  recurringBilling: boolean;
+  failureReason?: string | null;
+  paidAt?: string | null;
+  subscriptionExpiresAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PaymentProviderId = 'paystack' | 'mtn_momo';
+
+export interface PaymentProviderPublicStatus {
+  id: PaymentProviderId;
+  displayName: string;
+  market: string;
+  enabled: boolean;
+  configured: boolean;
+  verified: boolean;
+  ready: boolean;
+  mode: 'test' | 'live';
+  supportedCurrencies: string[];
+  checkoutType: 'hosted_redirect' | 'mobile_wallet_push';
+  recurringBillingEnabled: boolean;
+  recurringStatusReason: string;
+  settlementPolicy: string;
+  hostedMethodsNotice: string;
+  merchantApprovedMethods: string[];
+  configError: string | null;
+}
+
+export interface PaymentsConfigResponse {
+  stripeConfigured: boolean;
+  googleCloudProject?: string | null;
+  paystack: {
+    enabled: boolean;
+    configured: boolean;
+    mode: 'test' | 'live';
+    supportedCurrencies: string[];
+    recurringBillingEnabled: boolean;
+    recurringStatusReason: string;
+    configError?: string | null;
+  };
+  providers?: Record<PaymentProviderId, PaymentProviderPublicStatus>;
+  currencies: {
+    code: string;
+    symbol: string;
+    name: string;
+    rateFromUsd: number;
+  }[];
 }
 
 export interface ContactInquiryRecord {

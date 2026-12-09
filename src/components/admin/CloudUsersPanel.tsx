@@ -20,6 +20,8 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import {
   ContactInquiryRecord,
+  PaymentsConfigResponse,
+  PaystackTransactionRecord,
   PlanId,
   SubscriptionOrder,
   UserRole,
@@ -27,6 +29,8 @@ import {
 import {
   fetchAllInquiriesForAdmin,
   fetchAllSubscriptionsForAdmin,
+  fetchPaystackTransactionStatus,
+  fetchPaystackTransactionsForAdmin,
   fetchStripeSessionsForAdmin,
   formatMoney,
   updateInquiryStatusAsAdmin,
@@ -83,8 +87,13 @@ const PAYMENT_STATUS_STYLE: Record<string, string> = {
   paid: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
   gateway_verified: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30',
   checkout_initiated: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30',
+  pending: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
   awaiting_payment: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
   free_active: 'bg-stone-200/70 dark:bg-white/[0.08] text-stone-700 dark:text-zinc-300 border-stone-300 dark:border-white/15',
+  failed: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
+  refunded: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30',
+  amount_mismatch: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
+  currency_mismatch: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
   cancelled: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
 };
 
@@ -97,6 +106,14 @@ export const CloudUsersPanel: React.FC = () => {
   const [stripeData, setStripeData] = useState<{ stripeConfigured: boolean; sessions: any[] }>({
     stripeConfigured: false,
     sessions: [],
+  });
+  const [paystackAdminData, setPaystackAdminData] = useState<{
+    paystack: PaymentsConfigResponse['paystack'] | null;
+    transactions: PaystackTransactionRecord[];
+    error?: string;
+  }>({
+    paystack: null,
+    transactions: [],
   });
   const [inquiries, setInquiries] = useState<ContactInquiryRecord[]>([]);
 
@@ -114,10 +131,11 @@ export const CloudUsersPanel: React.FC = () => {
     try {
       const { db } = requireFirebaseServices();
       const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(150));
-      const [snapshot, loadedOrders, loadedStripe, loadedInquiries] = await Promise.all([
+      const [snapshot, loadedOrders, loadedStripe, loadedPaystack, loadedInquiries] = await Promise.all([
         getDocs(q),
         fetchAllSubscriptionsForAdmin().catch(() => []),
         fetchStripeSessionsForAdmin().catch(() => ({ stripeConfigured: false, sessions: [] })),
+        fetchPaystackTransactionsForAdmin(),
         fetchAllInquiriesForAdmin().catch(() => []),
       ]);
 
@@ -146,6 +164,7 @@ export const CloudUsersPanel: React.FC = () => {
       setUsers(loadedUsers);
       setOrders(loadedOrders);
       setStripeData(loadedStripe);
+      setPaystackAdminData(loadedPaystack);
       setInquiries(loadedInquiries);
     } catch (err: any) {
       setError(err?.message || 'Unable to load records from Google Cloud Firestore.');
@@ -196,7 +215,13 @@ export const CloudUsersPanel: React.FC = () => {
     setUpdatingId(order.orderId);
     setError(null);
     try {
-      await updateSubscriptionAsAdmin(order.orderId, order.uid, order.planId, newStatus);
+      await updateSubscriptionAsAdmin(
+        order.orderId,
+        order.uid,
+        order.planId,
+        newStatus,
+        order.gatewayProvider
+      );
       setOrders((prev) =>
         prev.map((o) => (o.orderId === order.orderId ? { ...o, paymentStatus: newStatus } : o))
       );
@@ -207,6 +232,20 @@ export const CloudUsersPanel: React.FC = () => {
       }
     } catch (err: any) {
       setError(err?.message || 'Failed to update subscription status.');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleVerifyPaystackTx = async (reference: string) => {
+    if (!isVerifiedAdmin) return;
+    setUpdatingId(reference);
+    setError(null);
+    try {
+      await fetchPaystackTransactionStatus(reference, true);
+      await fetchAllCloudData();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to verify transaction with Paystack.');
     } finally {
       setUpdatingId(null);
     }
@@ -233,6 +272,8 @@ export const CloudUsersPanel: React.FC = () => {
   const gcpUsersUrl = `https://console.cloud.google.com/firestore/databases/${firestoreDatabaseId}/data/panel/users?project=${firebaseProjectId}`;
   const gcpOrdersUrl = `https://console.cloud.google.com/firestore/databases/${firestoreDatabaseId}/data/panel/subscriptions?project=${firebaseProjectId}`;
   const gcpInquiriesUrl = `https://console.cloud.google.com/firestore/databases/${firestoreDatabaseId}/data/panel/inquiries?project=${firebaseProjectId}`;
+  const gcpBillingUrl = `https://console.cloud.google.com/billing/linkedaccount?project=${firebaseProjectId}`;
+  const gcpCloudRunUrl = `https://console.cloud.google.com/run?project=${firebaseProjectId}`;
   const firebaseAuthUsersUrl = `https://console.firebase.google.com/project/${firebaseProjectId}/authentication/users`;
 
   const paidOrdersCount = orders.filter(
@@ -297,6 +338,24 @@ export const CloudUsersPanel: React.FC = () => {
               <span>Auth Users</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
+            <a
+              href={gcpBillingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-stone-200 dark:border-white/15 bg-white dark:bg-white/[0.05] text-stone-700 dark:text-zinc-200 text-xs font-bold"
+            >
+              <span>GCP Billing</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+            <a
+              href={gcpCloudRunUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-stone-200 dark:border-white/15 bg-white dark:bg-white/[0.05] text-stone-700 dark:text-zinc-200 text-xs font-bold"
+            >
+              <span>Cloud Run</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
           </div>
         </div>
 
@@ -311,18 +370,36 @@ export const CloudUsersPanel: React.FC = () => {
             <div className="space-y-1.5 text-xs text-stone-600 dark:text-zinc-300">
               <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-bold">
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Owner Bearer Token Verified</span>
+                <span>Owner Bearer Token Verified (GCP Project: {firebaseProjectId})</span>
               </div>
               <p>
                 <strong>Admin Email:</strong> {apiSession.email}
               </p>
               <p>
-                <strong>Subscription Storage:</strong>{' '}
+                <strong>Paystack South Africa (ZAR):</strong>{' '}
+                {paystackAdminData.paystack?.enabled ? (
+                  <span className="text-emerald-600 dark:text-emerald-300 font-bold">
+                    Enabled ({paystackAdminData.paystack.mode} mode · Recurring Disabled)
+                  </span>
+                ) : (
+                  <span className="text-amber-600 dark:text-amber-300 font-bold">
+                    Disabled in Development ({paystackAdminData.paystack?.mode || 'test'} mode · Recurring Disabled)
+                  </span>
+                )}
+              </p>
+              <p>
+                <strong>MTN MoMo Eswatini:</strong>{' '}
+                <span className="text-stone-500 dark:text-zinc-400 font-bold">
+                  Disabled (Pending onboarding, approval &amp; SA settlement check)
+                </span>
+              </p>
+              <p>
+                <strong>Manual & Stripe Intake:</strong>{' '}
                 {stripeData.stripeConfigured ? (
-                  <span className="text-emerald-600 dark:text-emerald-300 font-bold">Cloud Firestore + Gateway Active</span>
+                  <span className="text-emerald-600 dark:text-emerald-300 font-bold">Cloud Firestore + Stripe Active</span>
                 ) : (
                   <span className="text-cyan-600 dark:text-cyan-300 font-bold">
-                    Cloud Firestore Intake Active (Payment processing not enabled yet)
+                    Cloud Firestore Intake Active
                   </span>
                 )}
               </p>
@@ -594,67 +671,170 @@ export const CloudUsersPanel: React.FC = () => {
                                 {o.paymentStatus}
                               </span>
                             </td>
-                            <td className="p-3 text-right">
-                              <div className="flex items-center justify-end gap-1.5">
-                                {o.paymentStatus !== 'paid' &&
-                                  o.paymentStatus !== 'free_active' &&
-                                  o.paymentStatus !== 'cancelled' && (
+                              <td className="p-3 text-right">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  {o.gatewayProvider === 'paystack' || o.gatewayProvider === 'mtn_momo' ? (
+                                    <span className="px-2 py-1 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-cyan-300 text-[10px] font-bold">
+                                      Server-Verified ({o.gatewayProvider})
+                                    </span>
+                                  ) : (
+                                    o.paymentStatus !== 'paid' &&
+                                    o.paymentStatus !== 'free_active' &&
+                                    o.paymentStatus !== 'cancelled' && (
+                                      <button
+                                        disabled={updatingId === o.orderId}
+                                        onClick={() => handleOrderAction(o, 'paid')}
+                                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold disabled:opacity-50"
+                                      >
+                                        Mark Paid & Activate
+                                      </button>
+                                    )
+                                  )}
+                                  {o.paymentStatus !== 'cancelled' && o.paymentStatus !== 'paid' && (
                                     <button
                                       disabled={updatingId === o.orderId}
-                                      onClick={() => handleOrderAction(o, 'paid')}
-                                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold disabled:opacity-50"
+                                      onClick={() => handleOrderAction(o, 'cancelled')}
+                                      className="px-2.5 py-1 rounded-lg border border-stone-300 dark:border-white/15 text-stone-600 dark:text-zinc-300 hover:text-rose-500 text-[11px] font-bold disabled:opacity-50"
                                     >
-                                      Mark Paid & Activate
+                                      Cancel
                                     </button>
                                   )}
-                                {o.paymentStatus !== 'cancelled' && (
-                                  <button
-                                    disabled={updatingId === o.orderId}
-                                    onClick={() => handleOrderAction(o, 'cancelled')}
-                                    className="px-2.5 py-1 rounded-lg border border-stone-300 dark:border-white/15 text-stone-600 dark:text-zinc-300 hover:text-rose-500 text-[11px] font-bold disabled:opacity-50"
-                                  >
-                                    Cancel
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
 
-                {stripeData.stripeConfigured && stripeData.sessions.length > 0 && (
-                  <div className="pt-2 space-y-2">
-                    <h4 className="font-display font-bold text-xs text-stone-900 dark:text-white">
-                      Live Stripe Checkout Sessions ({stripeData.sessions.length})
-                    </h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                      {stripeData.sessions.slice(0, 6).map((s: any) => (
-                        <div
-                          key={s.id}
-                          className="p-3 rounded-xl bg-stone-50 dark:bg-white/[0.04] border border-stone-200 dark:border-white/10 flex items-center justify-between"
-                        >
-                          <div>
-                            <p className="font-bold text-stone-900 dark:text-white">
-                              {s.customerEmail || 'Stripe Client'}
-                            </p>
-                            <p className="text-[10px] font-mono text-stone-500">{s.id}</p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-mono font-bold">
-                              {formatMoney((s.amountTotal || 0) / 100, s.currency || 'USD')}
-                            </p>
-                            <span className="text-[10px] uppercase font-bold text-emerald-500">
-                              {s.paymentStatus}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
+                  {/* Paystack Transactions Ledger */}
+                  <div className="pt-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-display font-bold text-xs text-stone-900 dark:text-white">
+                          Paystack Transactions Ledger ({paystackAdminData.transactions.length})
+                        </h4>
+                        <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                          South Africa · ZAR One-Time Checkout · Mode:{' '}
+                          <strong className="uppercase">{paystackAdminData.paystack?.mode || 'test'}</strong> ·{' '}
+                          {paystackAdminData.paystack?.enabled ? 'Enabled' : 'Disabled (Development)'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {paystackAdminData.error && (
+                      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-200 text-xs">
+                        {paystackAdminData.error}
+                      </div>
+                    )}
+
+                    <div className="overflow-x-auto rounded-2xl border border-stone-200 dark:border-white/10">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-stone-50 dark:bg-white/[0.04] text-stone-700 dark:text-zinc-300 font-bold border-b border-stone-200 dark:border-white/10">
+                          <tr>
+                            <th className="p-3">Reference</th>
+                            <th className="p-3">Customer Account</th>
+                            <th className="p-3">Plan</th>
+                            <th className="p-3">Amount</th>
+                            <th className="p-3">Status</th>
+                            <th className="p-3">Gateway</th>
+                            <th className="p-3">Refund</th>
+                            <th className="p-3">Date</th>
+                            <th className="p-3 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-100 dark:divide-white/[0.07] text-stone-800 dark:text-zinc-200">
+                          {paystackAdminData.transactions.length === 0 ? (
+                            <tr>
+                              <td colSpan={9} className="p-6 text-center text-stone-500 dark:text-zinc-400">
+                                No Paystack checkout transactions recorded yet.
+                              </td>
+                            </tr>
+                          ) : (
+                            paystackAdminData.transactions.map((tx) => (
+                              <tr key={tx.reference} className="hover:bg-stone-50/80 dark:hover:bg-white/[0.04]">
+                                <td className="p-3 font-mono text-[11px]">{tx.reference}</td>
+                                <td className="p-3">
+                                  <div className="font-bold text-stone-900 dark:text-white">{tx.clientName}</div>
+                                  <div className="text-[11px] text-stone-500 dark:text-zinc-400">{tx.customerEmail}</div>
+                                </td>
+                                <td className="p-3">
+                                  <div className="font-bold">{tx.planName}</div>
+                                  <div className="text-[10px] text-stone-500 dark:text-zinc-400 capitalize">
+                                    {tx.billingCycle}
+                                  </div>
+                                </td>
+                                <td className="p-3 font-mono font-black">
+                                  {formatMoney(tx.amount, tx.currency)}{' '}
+                                  <span className="text-[10px] font-normal text-stone-500">{tx.currency}</span>
+                                </td>
+                                <td className="p-3">
+                                  <span
+                                    className={`inline-flex px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
+                                      PAYMENT_STATUS_STYLE[tx.status] || PAYMENT_STATUS_STYLE.pending
+                                    }`}
+                                  >
+                                    {tx.status}
+                                  </span>
+                                </td>
+                                <td className="p-3 text-[11px] uppercase font-mono">
+                                  {tx.gateway} ({tx.mode})
+                                </td>
+                                <td className="p-3 text-[11px] capitalize">{tx.refundStatus}</td>
+                                <td className="p-3 text-[11px] text-stone-500 dark:text-zinc-400">
+                                  {new Date(tx.paidAt || tx.createdAt).toLocaleString()}
+                                </td>
+                                <td className="p-3 text-right">
+                                  {(tx.status === 'pending' || tx.status === 'checkout_initiated') && (
+                                    <button
+                                      type="button"
+                                      disabled={updatingId === tx.reference}
+                                      onClick={() => handleVerifyPaystackTx(tx.reference)}
+                                      className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold disabled:opacity-50"
+                                    >
+                                      Verify Status
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
-                )}
+
+                  {stripeData.stripeConfigured && stripeData.sessions.length > 0 && (
+                    <div className="pt-2 space-y-2">
+                      <h4 className="font-display font-bold text-xs text-stone-900 dark:text-white">
+                        Live Stripe Checkout Sessions ({stripeData.sessions.length})
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        {stripeData.sessions.slice(0, 6).map((s: any) => (
+                          <div
+                            key={s.id}
+                            className="p-3 rounded-xl bg-stone-50 dark:bg-white/[0.04] border border-stone-200 dark:border-white/10 flex items-center justify-between"
+                          >
+                            <div>
+                              <p className="font-bold text-stone-900 dark:text-white">
+                                {s.customerEmail || 'Stripe Client'}
+                              </p>
+                              <p className="text-[10px] font-mono text-stone-500">{s.id}</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="font-mono font-bold">
+                                {formatMoney((s.amountTotal || 0) / 100, s.currency || 'USD')}
+                              </p>
+                              <span className="text-[10px] uppercase font-bold text-emerald-500">
+                                {s.paymentStatus}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
               </div>
             )}
 

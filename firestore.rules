@@ -51,6 +51,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'uid', 'name', 'email', 'role', 'providerId',
         'avatar', 'grade', 'country', 'province', 'subscriptionTier',
+        'subscriptionExpiresAt', 'activeOrderId',
         'enrolledSubjectIds', 'streakDays', 'totalStudyMinutes',
         'points', 'emailVerified', 'createdAt', 'updatedAt'
       ]) &&
@@ -66,6 +67,8 @@ service cloud.firestore {
       (!('country' in data) || (data.country is string && data.country.size() >= 2 && data.country.size() <= 80)) &&
       (!('province' in data) || (data.province is string && data.province.size() <= 80)) &&
       (!('subscriptionTier' in data) || (data.subscriptionTier is string && data.subscriptionTier in ['free', 'advanced', 'ultimate'])) &&
+      (!('subscriptionExpiresAt' in data) || data.subscriptionExpiresAt == null || (data.subscriptionExpiresAt is string && data.subscriptionExpiresAt.size() <= 64)) &&
+      (!('activeOrderId' in data) || data.activeOrderId == null || isValidId(data.activeOrderId)) &&
       data.enrolledSubjectIds is list && data.enrolledSubjectIds.size() <= 15 &&
       (data.enrolledSubjectIds.size() == 0 || (data.enrolledSubjectIds[0] is string && data.enrolledSubjectIds[0].size() <= 32)) &&
       data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 3650 &&
@@ -98,7 +101,7 @@ service cloud.firestore {
         'orderId', 'uid', 'clientName', 'clientEmail', 'country',
         'planId', 'planName', 'billingCycle', 'currency', 'amount',
         'paymentStatus', 'paymentReference', 'gatewayProvider',
-        'gatewaySessionId', 'notes', 'createdAt', 'updatedAt'
+        'gatewaySessionId', 'subscriptionExpiresAt', 'notes', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.orderId) &&
       data.orderId == orderId &&
@@ -112,10 +115,11 @@ service cloud.firestore {
       data.billingCycle is string && data.billingCycle in ['monthly', 'annual', 'free'] &&
       data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8 &&
       data.amount is number && data.amount >= 0 && data.amount <= 1000000 &&
-      data.paymentStatus is string && data.paymentStatus in ['free_active', 'awaiting_payment', 'checkout_initiated', 'gateway_verified', 'paid', 'cancelled'] &&
+      data.paymentStatus is string && data.paymentStatus in ['free_active', 'awaiting_payment', 'checkout_initiated', 'gateway_verified', 'paid', 'failed', 'refunded', 'cancelled'] &&
       data.paymentReference is string && data.paymentReference.size() >= 4 && data.paymentReference.size() <= 128 &&
       (!('gatewayProvider' in data) || (data.gatewayProvider is string && data.gatewayProvider.size() <= 40)) &&
       (!('gatewaySessionId' in data) || (data.gatewaySessionId is string && data.gatewaySessionId.size() <= 200)) &&
+      (!('subscriptionExpiresAt' in data) || data.subscriptionExpiresAt == null || (data.subscriptionExpiresAt is string && data.subscriptionExpiresAt.size() <= 64)) &&
       (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
@@ -208,16 +212,19 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/users/$(incoming().uid)) &&
         (
-          isAdmin() ||
           (
             incoming().uid == request.auth.uid &&
+            !('gatewayProvider' in incoming()) &&
+            !('subscriptionExpiresAt' in incoming()) &&
             (
               (incoming().planId == 'free' && incoming().amount == 0 && incoming().paymentStatus == 'free_active') ||
-              (incoming().planId in ['advanced', 'ultimate'] && incoming().paymentStatus in ['awaiting_payment', 'checkout_initiated'])
+              (incoming().planId in ['advanced', 'ultimate'] && incoming().paymentStatus == 'awaiting_payment')
             )
-          )
+          ) ||
+          (isAdmin() && !('gatewayProvider' in incoming()))
         );
 
+      // Clients can ONLY cancel pending non-paid orders; Paystack settlement happens exclusively via server Admin SDK
       allow update: if isVerifiedUser() &&
         isValidId(orderId) &&
         isValidSubscriptionOrder(incoming(), orderId) &&
@@ -226,21 +233,48 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          isAdmin() ||
+          (
+            isAdmin() &&
+            (!('gatewayProvider' in existing()) || !(existing().gatewayProvider in ['paystack', 'mtn_momo']) || incoming().paymentStatus == 'cancelled')
+          ) ||
           (
             existing().uid == request.auth.uid &&
             existing().paymentStatus in ['awaiting_payment', 'checkout_initiated'] &&
-            incoming().paymentStatus in ['checkout_initiated', 'gateway_verified', 'cancelled'] &&
+            incoming().paymentStatus == 'cancelled' &&
             incoming().planId == existing().planId &&
             incoming().amount == existing().amount &&
             incoming().currency == existing().currency &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'paymentStatus', 'gatewayProvider', 'gatewaySessionId', 'updatedAt'
+              'paymentStatus', 'updatedAt'
             ])
           )
         );
 
       allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // --- Collection: /paystack_transactions/{reference} (Server-Controlled Writes Only) ---
+    match /paystack_transactions/{reference} {
+      allow get: if isSignedIn() && isValidId(reference) && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // --- Collection: /paystack_webhook_events/{eventId} (Server-Only Ledger) ---
+    match /paystack_webhook_events/{eventId} {
+      allow read, write: if false;
+    }
+
+    // --- Collection: /mtn_momo_transactions/{reference} (Server-Controlled Writes Only) ---
+    match /mtn_momo_transactions/{reference} {
+      allow get: if isSignedIn() && isValidId(reference) && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // --- Collection: /mtn_momo_webhook_events/{eventId} (Server-Only Ledger) ---
+    match /mtn_momo_webhook_events/{eventId} {
+      allow read, write: if false;
     }
 
     // --- Collection: /inquiries/{inquiryId} ---

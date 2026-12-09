@@ -281,12 +281,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               ? data.createdAt
               : new Date().toISOString();
 
-          const tier =
-            data.subscriptionTier === 'ultimate' || data.subscriptionTier === 'advanced'
-              ? data.subscriptionTier
-              : isBootstrapAdmin
-              ? 'ultimate'
-              : 'free';
+          const rawExpiresAt =
+            typeof data.subscriptionExpiresAt === 'string' && data.subscriptionExpiresAt
+              ? data.subscriptionExpiresAt
+              : null;
+          const expiresMs = rawExpiresAt ? Date.parse(rawExpiresAt) : NaN;
+          const isExpired = Number.isFinite(expiresMs) && expiresMs <= Date.now();
+
+          const tier = isBootstrapAdmin
+            ? 'ultimate'
+            : !isExpired && (data.subscriptionTier === 'ultimate' || data.subscriptionTier === 'advanced')
+            ? data.subscriptionTier
+            : 'free';
 
           setCurrentUser({
             ...GUEST_USER_PROFILE,
@@ -299,6 +305,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             country: updateFields.country || data.country || 'Global',
             province: data.province || '',
             subscriptionTier: tier,
+            subscriptionExpiresAt: rawExpiresAt,
+            activeOrderId: typeof data.activeOrderId === 'string' ? data.activeOrderId : null,
             enrolledSubjectIds: Array.isArray(data.enrolledSubjectIds)
               ? data.enrolledSubjectIds
               : GUEST_USER_PROFILE.enrolledSubjectIds,
