@@ -27,16 +27,40 @@ type FirebaseEnvKey =
   | 'VITE_FIREBASE_MEASUREMENT_ID'
   | 'VITE_FIREBASE_FIRESTORE_DATABASE_ID';
 
-function readFirebaseEnv(key: FirebaseEnvKey): { value: string; source: 'build' | 'runtime' | 'missing' } {
-  const buildVal = import.meta.env[key]?.trim();
-  if (buildVal) {
-    return { value: buildVal, source: 'build' };
+function readStaticImportMetaEnv(key: FirebaseEnvKey): string | undefined {
+  if (typeof import.meta === 'undefined' || !(import.meta as { env?: Record<string, unknown> }).env) {
+    return undefined;
   }
+  switch (key) {
+    case 'VITE_FIREBASE_API_KEY':
+      return import.meta.env.VITE_FIREBASE_API_KEY;
+    case 'VITE_FIREBASE_AUTH_DOMAIN':
+      return import.meta.env.VITE_FIREBASE_AUTH_DOMAIN;
+    case 'VITE_FIREBASE_PROJECT_ID':
+      return import.meta.env.VITE_FIREBASE_PROJECT_ID;
+    case 'VITE_FIREBASE_STORAGE_BUCKET':
+      return import.meta.env.VITE_FIREBASE_STORAGE_BUCKET;
+    case 'VITE_FIREBASE_MESSAGING_SENDER_ID':
+      return import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID;
+    case 'VITE_FIREBASE_APP_ID':
+      return import.meta.env.VITE_FIREBASE_APP_ID;
+    case 'VITE_FIREBASE_MEASUREMENT_ID':
+      return import.meta.env.VITE_FIREBASE_MEASUREMENT_ID;
+    case 'VITE_FIREBASE_FIRESTORE_DATABASE_ID':
+      return import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID;
+  }
+}
+
+function readFirebaseEnv(key: FirebaseEnvKey): { value: string; source: 'build' | 'runtime' | 'missing' } {
   if (typeof window !== 'undefined') {
     const runtimeVal = window.__STUDYLOCK_FIREBASE_ENV__?.[key]?.trim();
     if (runtimeVal) {
       return { value: runtimeVal, source: 'runtime' };
     }
+  }
+  const buildVal = readStaticImportMetaEnv(key)?.trim();
+  if (buildVal) {
+    return { value: buildVal, source: 'build' };
   }
   return { value: '', source: 'missing' };
 }

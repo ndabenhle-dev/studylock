@@ -102,11 +102,7 @@ const REQUIRED_CLIENT_FIREBASE_ENV_KEYS = [
   'VITE_FIREBASE_APP_ID',
 ] as const;
 
-const PUBLIC_CLIENT_FIREBASE_ENV_KEYS = [
-  ...REQUIRED_CLIENT_FIREBASE_ENV_KEYS,
-  'VITE_FIREBASE_MEASUREMENT_ID',
-  'VITE_FIREBASE_FIRESTORE_DATABASE_ID',
-] as const;
+const PUBLIC_CLIENT_FIREBASE_ENV_KEYS = REQUIRED_CLIENT_FIREBASE_ENV_KEYS;
 
 function getClientFirebaseEnvDiagnostic(): {
   presentVarNames: string[];
@@ -133,6 +129,24 @@ function buildRuntimeFirebaseClientConfig(): Record<string, string> {
     }
   }
   return cfg;
+}
+
+function injectRuntimeFirebaseEnvIntoHtml(html: string): string {
+  const runtimeConfig = buildRuntimeFirebaseClientConfig();
+  const serialized = JSON.stringify(runtimeConfig)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+  const bootstrapScript = `<script>window.__STUDYLOCK_FIREBASE_ENV__=${serialized};</script>`;
+  if (html.includes('<head>')) {
+    return html.replace('<head>', `<head>\n    ${bootstrapScript}`);
+  }
+  if (html.includes('</head>')) {
+    return html.replace('</head>', `  ${bootstrapScript}\n  </head>`);
+  }
+  return `${bootstrapScript}\n${html}`;
 }
 
 function resolveServerFirebaseConfig(): { projectId: string | null; error: string | null } {
@@ -777,6 +791,17 @@ Provide an educational marking assessment in strictly valid JSON:
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
+      plugins: [
+        {
+          name: 'studylock-runtime-firebase-env',
+          transformIndexHtml: {
+            order: 'pre',
+            handler(html: string) {
+              return injectRuntimeFirebaseEnvIntoHtml(html);
+            },
+          },
+        },
+      ],
     });
     app.use(vite.middlewares);
   } else {
@@ -788,12 +813,7 @@ Provide an educational marking assessment in strictly valid JSON:
         return res.status(500).send('Production build not found.');
       }
       const html = fs.readFileSync(indexHtmlPath, 'utf-8');
-      const runtimeConfig = buildRuntimeFirebaseClientConfig();
-      const serialized = JSON.stringify(runtimeConfig).replace(/</g, '\\u003c');
-      const bootstrapScript = `<script>window.__STUDYLOCK_FIREBASE_ENV__=${serialized};</script>`;
-      const injectedHtml = html.includes('</head>')
-        ? html.replace('</head>', `  ${bootstrapScript}\n  </head>`)
-        : `${bootstrapScript}\n${html}`;
+      const injectedHtml = injectRuntimeFirebaseEnvIntoHtml(html);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.send(injectedHtml);
     });
