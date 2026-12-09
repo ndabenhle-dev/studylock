@@ -1,5 +1,5 @@
 // Client-side API service to communicate with authenticated backend Express endpoints
-import { auth } from '../firebase';
+import { auth, firebaseConfigError, isFirebaseConfigured } from '../firebase';
 
 export interface TutorResponse {
   reply: string;
@@ -40,7 +40,7 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  const currentUser = auth.currentUser;
+  const currentUser = auth?.currentUser;
   if (currentUser) {
     const token = await currentUser.getIdToken();
     headers.Authorization = `Bearer ${token}`;
@@ -59,7 +59,7 @@ export async function checkServerHealth() {
 
 export async function verifyApiAuthSession(): Promise<ApiAuthSession | null> {
   try {
-    if (!auth.currentUser) return null;
+    if (!isFirebaseConfigured || !auth?.currentUser) return null;
     const headers = await getAuthHeaders();
     const res = await fetch('/api/auth/me', { headers });
     if (!res.ok) return null;
@@ -77,6 +77,13 @@ export async function askAITutor(params: {
   mode?: string;
 }): Promise<TutorResponse> {
   try {
+    if (!isFirebaseConfigured || !auth) {
+      return {
+        reply: firebaseConfigError || 'Firebase is not configured.',
+        isAiGenerated: false,
+        error: firebaseConfigError || 'Firebase not configured',
+      };
+    }
     if (!auth.currentUser) {
       return {
         reply: 'Please sign in or register an account to access the StudyLock AI Tutor.',
@@ -118,6 +125,13 @@ export async function generateAIQuestions(params: {
   difficulty?: string;
 }): Promise<QuestionGenResponse> {
   try {
+    if (!isFirebaseConfigured || !auth) {
+      return {
+        questions: [],
+        isAiGenerated: false,
+        error: firebaseConfigError || 'Firebase is not configured.',
+      };
+    }
     if (!auth.currentUser) {
       return {
         questions: [],
@@ -173,6 +187,17 @@ export async function markAnswerWithAI(params: {
   grade?: number;
 }): Promise<MarkingResponse> {
   try {
+    if (!isFirebaseConfigured || !auth) {
+      return {
+        awardedMarks: 0,
+        totalMarks: params.totalMarks || 5,
+        feedback: firebaseConfigError || 'Firebase is not configured.',
+        strengths: [],
+        improvements: [],
+        isAiGenerated: false,
+        error: firebaseConfigError || 'Firebase not configured',
+      };
+    }
     if (!auth.currentUser) {
       return {
         awardedMarks: 0,

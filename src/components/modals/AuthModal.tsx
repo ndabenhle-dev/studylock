@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useAuth } from '../../context/AuthContext';
-import { AuthPlatformId } from '../../firebase';
+import {
+  AuthPlatformId,
+  firebaseConfigError,
+  isAuthMethodEnabled,
+  isFirebaseConfigured,
+} from '../../firebase';
 import { WORLD_COUNTRIES } from '../../services/payments';
 import {
   X,
@@ -32,7 +37,7 @@ interface PlatformOption {
   icon: React.ReactNode;
 }
 
-const PLATFORMS: PlatformOption[] = [
+const ALL_OAUTH_PLATFORMS: PlatformOption[] = [
   {
     id: 'google.com',
     label: 'Continue with Google',
@@ -61,69 +66,13 @@ const PLATFORMS: PlatformOption[] = [
   },
   {
     id: 'apple.com',
-    label: 'Apple',
+    label: 'Continue with Apple',
     shortLabel: 'Apple',
     badgeClass: 'bg-stone-900 hover:bg-stone-800 text-white border-stone-900',
     icon: (
       <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24">
         <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
       </svg>
-    ),
-  },
-  {
-    id: 'microsoft.com',
-    label: 'Microsoft',
-    shortLabel: 'Microsoft',
-    badgeClass: 'bg-white hover:bg-stone-50 text-stone-800 border-stone-300',
-    icon: (
-      <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-        <path fill="#F25022" d="M1 1h10v10H1z" />
-        <path fill="#00A4EF" d="M1 13h10v10H1z" />
-        <path fill="#7FBA00" d="M13 1h10v10H13z" />
-        <path fill="#FFB900" d="M13 13h10v10H13z" />
-      </svg>
-    ),
-  },
-  {
-    id: 'github.com',
-    label: 'GitHub',
-    shortLabel: 'GitHub',
-    badgeClass: 'bg-stone-800 hover:bg-stone-900 text-white border-stone-800',
-    icon: (
-      <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24">
-        <path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 21.795 24 17.295 24 12c0-6.63-5.37-12-12-12z" />
-      </svg>
-    ),
-  },
-  {
-    id: 'facebook.com',
-    label: 'Facebook',
-    shortLabel: 'Facebook',
-    badgeClass: 'bg-[#1877F2] hover:bg-[#166FE5] text-white border-[#1877F2]',
-    icon: (
-      <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24">
-        <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-      </svg>
-    ),
-  },
-  {
-    id: 'twitter.com',
-    label: 'X (Twitter)',
-    shortLabel: 'X',
-    badgeClass: 'bg-black hover:bg-stone-800 text-white border-black',
-    icon: (
-      <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 24 24">
-        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-      </svg>
-    ),
-  },
-  {
-    id: 'yahoo.com',
-    label: 'Yahoo',
-    shortLabel: 'Yahoo',
-    badgeClass: 'bg-[#6001D2] hover:bg-[#5200B5] text-white border-[#6001D2]',
-    icon: (
-      <span className="font-black text-xs leading-none w-4 text-center">Y!</span>
     ),
   },
 ];
@@ -155,12 +104,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode);
-      setError('');
+      setError(!isFirebaseConfigured ? firebaseConfigError || 'Firebase is not configured.' : '');
       setMessage('');
     }
   }, [isOpen, initialMode]);
 
   const handlePlatformAuth = async (platformId: AuthPlatformId) => {
+    if (!isFirebaseConfigured) {
+      setError(
+        firebaseConfigError ||
+          'Firebase is not configured yet. Please set your VITE_FIREBASE_* environment variables.'
+      );
+      return;
+    }
     setError('');
     setMessage('');
     setLoadingPlatform(platformId);
@@ -176,6 +132,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isFirebaseConfigured) {
+      setError(
+        firebaseConfigError ||
+          'Firebase is not configured yet. Please set your VITE_FIREBASE_* environment variables.'
+      );
+      return;
+    }
     setError('');
     setMessage('');
     setLoadingPlatform('email');
@@ -222,8 +185,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const googlePlatform = PLATFORMS[0];
-  const otherPlatforms = PLATFORMS.slice(1);
+  const handleResendVerification = async () => {
+    setError('');
+    setLoadingPlatform('email');
+    try {
+      await resendVerificationEmail();
+      setMessage('Verification email resent to ' + email);
+    } catch (err: any) {
+      setError(err?.message || 'Could not resend verification email right now. Please wait a moment and try again.');
+    } finally {
+      setLoadingPlatform(null);
+    }
+  };
+
+  const enabledPlatforms = ALL_OAUTH_PLATFORMS.filter((p) => isAuthMethodEnabled(p.id));
+  const emailEnabled = isAuthMethodEnabled('password');
 
   return (
     <AnimatePresence>
@@ -265,8 +241,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {mode === 'verify' && 'Verify your email address'}
               </h2>
               <p className="text-xs text-stone-500 dark:text-zinc-400 mt-1 mb-5">
-                {mode === 'login' && 'Choose any platform below or enter your email credentials.'}
-                {mode === 'register' && 'Join learners globally — sign up with your preferred platform.'}
+                {mode === 'login' && 'Sign in with Google or your email and password.'}
+                {mode === 'register' && 'Join learners globally — sign up with Google or Email.'}
                 {mode === 'forgot' && 'Enter your email to receive a password recovery link.'}
                 {mode === 'verify' && 'Confirm your inbox link to finish registering your account.'}
               </p>
@@ -300,10 +276,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        resendVerificationEmail().then(() => setMessage('Verification email resent to ' + email))
-                      }
-                      className="w-full py-2 rounded-xl border border-stone-200 dark:border-white/15 bg-white/50 dark:bg-white/[0.04] hover:bg-stone-50 dark:hover:bg-white/[0.08] text-stone-700 dark:text-zinc-200 font-semibold text-xs transition-colors"
+                      disabled={loadingPlatform !== null}
+                      onClick={handleResendVerification}
+                      className="w-full py-2 rounded-xl border border-stone-200 dark:border-white/15 bg-white/50 dark:bg-white/[0.04] hover:bg-stone-50 dark:hover:bg-white/[0.08] text-stone-700 dark:text-zinc-200 font-semibold text-xs transition-colors disabled:opacity-60"
                     >
                       Resend Verification Email
                     </button>
@@ -311,53 +286,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
               ) : (
                 <>
-                  {mode !== 'forgot' && (
+                  {mode !== 'forgot' && enabledPlatforms.length > 0 && (
                     <div className="space-y-2.5 mb-4">
-                      {/* Primary Google Sign-In */}
-                      <motion.button
-                        whileTap={{ scale: 0.98 }}
-                        type="button"
-                        onClick={() => handlePlatformAuth(googlePlatform.id)}
-                        disabled={loadingPlatform !== null}
-                        className={`w-full py-2.5 px-4 rounded-xl border text-xs font-bold flex items-center justify-center gap-2.5 transition-all disabled:opacity-60 ${googlePlatform.badgeClass}`}
-                      >
-                        {loadingPlatform === googlePlatform.id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          googlePlatform.icon
-                        )}
-                        <span>{googlePlatform.label}</span>
-                      </motion.button>
+                      {enabledPlatforms.map((platform) => (
+                        <motion.button
+                          whileTap={{ scale: 0.98 }}
+                          key={platform.id}
+                          type="button"
+                          onClick={() => handlePlatformAuth(platform.id)}
+                          disabled={loadingPlatform !== null}
+                          className={`w-full py-2.5 px-4 rounded-xl border text-xs font-bold flex items-center justify-center gap-2.5 transition-all disabled:opacity-60 ${platform.badgeClass}`}
+                        >
+                          {loadingPlatform === platform.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            platform.icon
+                          )}
+                          <span>{platform.label}</span>
+                        </motion.button>
+                      ))}
 
-                      {/* Multi-Platform Grid */}
-                      <div className="grid grid-cols-3 gap-2">
-                        {otherPlatforms.map((platform) => (
-                          <motion.button
-                            whileTap={{ scale: 0.97 }}
-                            key={platform.id}
-                            type="button"
-                            onClick={() => handlePlatformAuth(platform.id)}
-                            disabled={loadingPlatform !== null}
-                            className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all disabled:opacity-60 ${platform.badgeClass}`}
-                            title={`Continue with ${platform.shortLabel}`}
-                          >
-                            {loadingPlatform === platform.id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              platform.icon
-                            )}
-                            <span className="truncate">{platform.shortLabel}</span>
-                          </motion.button>
-                        ))}
-                      </div>
-
-                      <div className="relative flex py-2 items-center">
-                        <div className="flex-grow border-t border-stone-200 dark:border-white/10" />
-                        <span className="flex-shrink mx-3 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-zinc-500">
-                          Or with Email
-                        </span>
-                        <div className="flex-grow border-t border-stone-200 dark:border-white/10" />
-                      </div>
+                      {emailEnabled && (
+                        <div className="relative flex py-2 items-center">
+                          <div className="flex-grow border-t border-stone-200 dark:border-white/10" />
+                          <span className="flex-shrink mx-3 text-[10px] font-bold uppercase tracking-wider text-stone-400 dark:text-zinc-500">
+                            Or with Email
+                          </span>
+                          <div className="flex-grow border-t border-stone-200 dark:border-white/10" />
+                        </div>
+                      )}
                     </div>
                   )}
 

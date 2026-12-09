@@ -21,7 +21,12 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
-  db,
+  isFirebaseConfigured,
+  firebaseConfigError,
+  requireFirebaseServices,
+  testConnection,
+  isAuthMethodEnabled,
+  AUTH_METHODS,
   AuthPlatformId,
   createAuthProvider,
   OperationType,
@@ -116,17 +121,17 @@ function mapFirebaseAuthError(error: any, platformName?: string): Error {
   if (code === 'auth/invalid-email') {
     return new Error('Please enter a valid email address.');
   }
+  if (code === 'auth/unauthorized-domain') {
+    return new Error(
+      'This domain is not yet authorized in Firebase Console (Authentication → Settings → Authorized domains).'
+    );
+  }
   return new Error(error?.message || 'Authentication failed. Please try again.');
 }
 
 const PLATFORM_LABELS: Record<AuthPlatformId, string> = {
   'google.com': 'Google',
-  'github.com': 'GitHub',
-  'microsoft.com': 'Microsoft',
   'apple.com': 'Apple',
-  'facebook.com': 'Facebook',
-  'twitter.com': 'X (Twitter)',
-  'yahoo.com': 'Yahoo',
 };
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -199,8 +204,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCloudSyncStatus('syncing');
       setCloudSyncError(null);
 
+      const { db: firestoreDb } = requireFirebaseServices();
       const userPath = `users/${uid}`;
-      const userRef = doc(db, 'users', uid);
+      const userRef = doc(firestoreDb, 'users', uid);
 
       try {
         const snap = await getDoc(userRef);
@@ -315,11 +321,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   useEffect(() => {
+    if (!isFirebaseConfigured || !auth) {
+      setFirebaseUser(null);
+      setApiSession(null);
+      setCurrentUser(GUEST_USER_PROFILE);
+      setCloudSyncStatus('error');
+      setCloudSyncError(
+        firebaseConfigError ||
+          'Firebase is not configured. Please set your VITE_FIREBASE_* environment variables.'
+      );
+      setAuthReady(true);
+      return;
+    }
+
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       setFirebaseUser(fbUser);
       setPreviewRole(null);
 
       if (fbUser) {
+        const conn = await testConnection();
+        if (!conn.ok && conn.reason && conn.reason !== 'permission-denied' && conn.reason !== 'unauthenticated') {
+          setCloudSyncError(conn.error || 'Unable to verify Firestore connection.');
+        }
         await syncUserToFirestore(fbUser);
         const session = await verifyApiAuthSession();
         setApiSession(session);
@@ -344,11 +367,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const login = async (email: string, password?: string) => {
+    const { auth: firebaseAuth } = requireFirebaseServices();
     if (!password) {
       throw new Error('Password is required to sign in.');
     }
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      await signInWithEmailAndPassword(firebaseAuth, email.trim(), password);
     } catch (err) {
       throw mapFirebaseAuthError(err, 'Email/Password');
     }
@@ -361,13 +385,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     password?: string,
     country: string = 'Global'
   ): Promise<{ needsVerification: boolean; user: User }> => {
+    const { auth: firebaseAuth } = requireFirebaseServices();
     if (!password || password.length < 6) {
       throw new Error('Please choose a password with at least 6 characters.');
     }
     setPendingGrade(grade);
     setPendingCountry(country || 'Global');
     try {
-      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      const cred = await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password);
       const cleanName = clampString(name || 'StudyLock Learner', 120);
       await updateFirebaseProfile(cred.user, { displayName: cleanName });
       await sendEmailVerification(cred.user);
@@ -383,17 +408,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     grade: GradeLevel = 10,
     country?: string
   ): Promise<User> => {
+    const { auth: firebaseAuth } = requireFirebaseServices();
+    if (!isAuthMethodEnabled(platform)) {
+      throw new Error(
+        AUTH_METHODS[platform]?.reason ||
+          `${PLATFORM_LABELS[platform]} sign-in is not currently configured.`
+      );
+    }
     setPendingGrade(grade);
     if (country) setPendingCountry(country);
     try {
       const provider = createAuthProvider(platform);
-      const result = await signInWithPopup(auth, provider);
-      if (platform === 'google.com') {
-        const credential = GoogleAuthProvider.credentialFromResult(result);
-        const token = credential?.accessToken || null;
-        setGoogleAccessToken(token);
-        setGoogleAccessTokenState(token);
-      }
+      const result = await signInWithPopup(firebaseAuth, provider);
       await syncUserToFirestore(result.user, grade, country);
       const session = await verifyApiAuthSession();
       setApiSession(session);
@@ -404,9 +430,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const connectGmailWithGoogle = async (): Promise<string | null> => {
+    const { auth: firebaseAuth } = requireFirebaseServices();
     try {
-      const provider = createAuthProvider('google.com');
-      const result = await signInWithPopup(auth, provider);
+      const provider = createAuthProvider('google.com', { includeGmailScopes: true });
+      const result = await signInWithPopup(firebaseAuth, provider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       const token = credential?.accessToken || null;
       setGoogleAccessToken(token);
@@ -426,22 +453,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const sendPasswordReset = async (email: string) => {
+    const { auth: firebaseAuth } = requireFirebaseServices();
     try {
-      await sendPasswordResetEmail(auth, email.trim());
+      await sendPasswordResetEmail(firebaseAuth, email.trim());
     } catch (err) {
       throw mapFirebaseAuthError(err);
     }
   };
 
   const resendVerificationEmail = async () => {
-    if (!auth.currentUser) throw new Error('No signed-in user found.');
-    await sendEmailVerification(auth.currentUser);
+    const { auth: firebaseAuth } = requireFirebaseServices();
+    if (!firebaseAuth.currentUser) throw new Error('No signed-in user found.');
+    await sendEmailVerification(firebaseAuth.currentUser);
   };
 
   const refreshVerificationStatus = async (): Promise<boolean> => {
-    if (!auth.currentUser) return false;
-    await auth.currentUser.reload();
-    const refreshed = auth.currentUser;
+    const { auth: firebaseAuth } = requireFirebaseServices();
+    if (!firebaseAuth.currentUser) return false;
+    await firebaseAuth.currentUser.reload();
+    const refreshed = firebaseAuth.currentUser;
     setFirebaseUser(refreshed);
     if (refreshed.emailVerified) {
       await syncUserToFirestore(refreshed);
@@ -453,13 +483,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const refreshProfileFromCloud = useCallback(async () => {
-    if (auth.currentUser) {
+    if (auth?.currentUser) {
       await syncUserToFirestore(auth.currentUser);
     }
   }, [syncUserToFirestore]);
 
   const logout = async () => {
-    await signOut(auth);
+    if (auth) {
+      await signOut(auth);
+    }
     clearGoogleAccessToken();
     setGoogleAccessTokenState(null);
     setPreviewRole(null);
@@ -473,8 +505,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCurrentUser((prev) => ({ ...prev, ...updates }));
 
     if (firebaseUser.emailVerified) {
+      const { db: firestoreDb } = requireFirebaseServices();
       const userPath = `users/${firebaseUser.uid}`;
-      const userRef = doc(db, 'users', firebaseUser.uid);
+      const userRef = doc(firestoreDb, 'users', firebaseUser.uid);
       const allowedUpdates: Record<string, any> = {
         updatedAt: serverTimestamp(),
       };

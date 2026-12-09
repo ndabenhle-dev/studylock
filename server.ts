@@ -1,10 +1,14 @@
 import express, { Request, Response, NextFunction } from 'express';
-import fs from 'fs';
 import path from 'path';
+import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import { getApps, getApp, initializeApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth, DecodedIdToken } from 'firebase-admin/auth';
+
+// Load local .env.local and .env without overriding already-set host/container env vars
+dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
 const OWNER_ADMIN_EMAIL = 'benhlemhayise29@gmail.com';
 
@@ -83,27 +87,48 @@ function getSafeOrigin(candidate: unknown, req: Request): string {
   return fallback;
 }
 
-function loadFirebaseProjectId(): string | null {
-  try {
-    const configPath = path.join(process.cwd(), 'firebase-applet-config.json');
-    if (!fs.existsSync(configPath)) return null;
-    const raw = fs.readFileSync(configPath, 'utf-8');
-    const parsed = JSON.parse(raw);
-    if (!parsed?.projectId || parsed.projectId === 'remixed-project-id') {
-      return null;
-    }
-    return String(parsed.projectId);
-  } catch (err) {
-    console.error('Failed to read firebase-applet-config.json:', err);
-    return null;
+const DISALLOWED_FIREBASE_PROJECT_IDS = new Set([
+  'remixed-project-id',
+  'chrome-theater-354813',
+]);
+
+function resolveServerFirebaseConfig(): { projectId: string | null; error: string | null } {
+  const serverProject = process.env.FIREBASE_PROJECT_ID?.trim() || '';
+  const clientProject = process.env.VITE_FIREBASE_PROJECT_ID?.trim() || '';
+
+  if (serverProject && clientProject && serverProject !== clientProject) {
+    return {
+      projectId: null,
+      error: `Firebase project mismatch: FIREBASE_PROJECT_ID ("${serverProject}") does not match VITE_FIREBASE_PROJECT_ID ("${clientProject}"). Both frontend and backend must target the same Firebase project (studylock-aad57).`,
+    };
   }
+
+  const projectId = serverProject || clientProject;
+  if (!projectId) {
+    return {
+      projectId: null,
+      error:
+        'Missing Firebase project configuration on the server. Set FIREBASE_PROJECT_ID or VITE_FIREBASE_PROJECT_ID (for studylock-aad57) in .env or environment variables.',
+    };
+  }
+
+  if (DISALLOWED_FIREBASE_PROJECT_IDS.has(projectId)) {
+    return {
+      projectId: null,
+      error: `Legacy or placeholder Firebase project ID "${projectId}" is disabled. Configure FIREBASE_PROJECT_ID and VITE_FIREBASE_PROJECT_ID to studylock-aad57.`,
+    };
+  }
+
+  return { projectId, error: null };
 }
 
 function getFirebaseAdminAuth() {
-  const projectId = loadFirebaseProjectId();
-  if (!projectId) return null;
+  const { projectId, error } = resolveServerFirebaseConfig();
+  if (!projectId) {
+    return { adminAuth: null, error };
+  }
   const app = getApps().length ? getApp() : initializeApp({ projectId });
-  return getAdminAuth(app);
+  return { adminAuth: getAdminAuth(app), error: null };
 }
 
 async function requireFirebaseAuth(
@@ -111,10 +136,10 @@ async function requireFirebaseAuth(
   res: Response,
   next: NextFunction
 ) {
-  const adminAuth = getFirebaseAdminAuth();
+  const { adminAuth, error } = getFirebaseAdminAuth();
   if (!adminAuth) {
     return res.status(503).json({
-      error: 'Firebase Authentication is not configured on this server.',
+      error: error || 'Firebase Authentication is not configured on this server.',
     });
   }
 
@@ -158,7 +183,10 @@ async function startServer() {
 
   app.use(express.json());
 
-  const projectId = loadFirebaseProjectId();
+  const { projectId, error: firebaseConfigError } = resolveServerFirebaseConfig();
+  if (firebaseConfigError) {
+    console.error('[StudyLock Server] Firebase Configuration Error:', firebaseConfigError);
+  }
 
   const getGeminiClient = () => {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -175,13 +203,16 @@ async function startServer() {
 
   // 1. Public Health Check
   app.get('/api/health', (_req, res) => {
+    const { projectId: activeProjectId, error: activeFirebaseError } = resolveServerFirebaseConfig();
     res.json({
       status: 'ok',
       service: 'StudyLock Server',
       timestamp: new Date().toISOString(),
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
-      authConfigured: Boolean(projectId),
+      authConfigured: Boolean(activeProjectId),
+      firebaseProjectId: activeProjectId,
+      ...(activeFirebaseError ? { firebaseConfigError: activeFirebaseError } : {}),
     });
   });
 

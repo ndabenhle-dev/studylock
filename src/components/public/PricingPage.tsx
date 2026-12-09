@@ -11,7 +11,6 @@ import {
   Loader2,
   ArrowRight,
   RefreshCw,
-  CreditCard,
 } from 'lucide-react';
 import { LiquidCard, IOS_SPRING } from '../common/MotionPrimitives';
 import { GlassyIcon } from '../common/GlassyIcon';
@@ -23,7 +22,6 @@ import {
   WORLD_COUNTRIES,
   PLAN_USD_CATALOG,
   computePlanPrice,
-  createServerCheckoutSession,
   createSubscriptionOrderInCloud,
   detectCurrencyForCountry,
   fetchPaymentsConfig,
@@ -118,7 +116,6 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth
   const [selectedCurrency, setSelectedCurrency] = useState<string>(() =>
     detectCurrencyForCountry(currentUser.country || 'South Africa')
   );
-  const [stripeConfigured, setStripeConfigured] = useState(false);
 
   // Checkout Modal State
   const [checkoutPlan, setCheckoutPlan] = useState<PlanId | null>(null);
@@ -135,7 +132,6 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth
       if (cfg.currencies && cfg.currencies.length > 0) {
         setCurrencies(cfg.currencies);
       }
-      setStripeConfigured(Boolean(cfg.stripeConfigured));
     });
   }, []);
 
@@ -198,27 +194,10 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth
 
       if (checkoutPlan === 'free') {
         await refreshProfileFromCloud();
-        setCompletedOrder(order);
-        return;
       }
-
-      const sessionRes = await createServerCheckoutSession({
-        orderId: order.orderId,
-        planId: checkoutPlan,
-        billingCycle: effectiveCycle,
-        currency: pricing.currency,
-        clientName: clientName.trim(),
-        country: clientCountry,
-      });
-
-      if (sessionRes.stripeConfigured && sessionRes.checkoutUrl) {
-        window.location.href = sessionRes.checkoutUrl;
-        return;
-      }
-
       setCompletedOrder(order);
     } catch (err: any) {
-      setCheckoutError(err?.message || 'Unable to register your order. Please try again.');
+      setCheckoutError(err?.message || 'Unable to save your subscription record. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -456,12 +435,12 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth
                     <h4 className="font-display text-lg font-black text-stone-900 dark:text-white">
                       {completedOrder.planId === 'free'
                         ? 'Registration Confirmed'
-                        : 'Client Order Recorded in Cloud'}
+                        : 'Subscription Record Saved in Firestore'}
                     </h4>
                     <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1 max-w-md mx-auto leading-relaxed">
                       {completedOrder.planId === 'free'
-                        ? 'Your account registration is synced to Google Cloud. Enjoy your StudyLock workspace!'
-                        : 'Your client name, country, plan, and payment reference have been saved in Google Cloud for processing and activation.'}
+                        ? 'Your free account profile and subscription record are synced to Cloud Firestore.'
+                        : 'Your selected plan, country, and reference have been saved in Cloud Firestore. Online payment processing is not enabled yet.'}
                     </p>
                   </div>
 
@@ -543,7 +522,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth
                       }}
                       className="w-full py-3 rounded-2xl ios-glass text-stone-800 dark:text-white font-bold text-xs"
                     >
-                      Register or Sign In with Email / Other Platform
+                      Register or Sign In with Email
                     </button>
                   )}
 
@@ -701,22 +680,17 @@ export const PricingPage: React.FC<PricingPageProps> = ({ onNavigate, onOpenAuth
                     {isSubmitting ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Registering in Google Cloud...</span>
+                        <span>Saving to Cloud Firestore...</span>
                       </>
                     ) : checkoutPlan === 'free' ? (
                       <>
                         <CheckCircle2 className="w-4 h-4" />
                         <span>Complete Free Registration</span>
                       </>
-                    ) : stripeConfigured ? (
-                      <>
-                        <CreditCard className="w-4 h-4" />
-                        <span>Proceed to Secure Payment</span>
-                      </>
                     ) : (
                       <>
                         <ShieldCheck className="w-4 h-4" />
-                        <span>Register Client & Submit Order</span>
+                        <span>Save Subscription Record</span>
                       </>
                     )}
                   </button>

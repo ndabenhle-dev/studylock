@@ -11,9 +11,9 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import {
-  db,
   firebaseProjectId,
   firestoreDatabaseId,
+  requireFirebaseServices,
   OperationType,
   handleFirestoreError,
 } from '../../firebase';
@@ -69,29 +69,13 @@ const PROVIDER_BADGE: Record<string, { label: string; style: string }> = {
     label: 'Email / Password',
     style: 'bg-stone-100 dark:bg-white/[0.08] text-stone-700 dark:text-zinc-200 border-stone-200 dark:border-white/15',
   },
-  'github.com': {
-    label: 'GitHub',
-    style: 'bg-stone-900 dark:bg-white/15 text-white border-stone-800 dark:border-white/20',
-  },
-  'microsoft.com': {
-    label: 'Microsoft',
-    style: 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-400/30',
+  phone: {
+    label: 'Phone',
+    style: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-400/30',
   },
   'apple.com': {
     label: 'Apple',
     style: 'bg-black dark:bg-white/15 text-white border-stone-800 dark:border-white/20',
-  },
-  'facebook.com': {
-    label: 'Facebook',
-    style: 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-400/30',
-  },
-  'twitter.com': {
-    label: 'X (Twitter)',
-    style: 'bg-stone-800 dark:bg-white/15 text-white border-stone-700 dark:border-white/20',
-  },
-  'yahoo.com': {
-    label: 'Yahoo',
-    style: 'bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-400/30',
   },
 };
 
@@ -128,6 +112,7 @@ export const CloudUsersPanel: React.FC = () => {
     setError(null);
     const path = 'users';
     try {
+      const { db } = requireFirebaseServices();
       const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(150));
       const [snapshot, loadedOrders, loadedStripe, loadedInquiries] = await Promise.all([
         getDocs(q),
@@ -185,6 +170,7 @@ export const CloudUsersPanel: React.FC = () => {
     setUpdatingId(targetUid);
     const docPath = `users/${targetUid}`;
     try {
+      const { db } = requireFirebaseServices();
       await updateDoc(doc(db, 'users', targetUid), {
         role: newRole,
         updatedAt: serverTimestamp(),
@@ -331,12 +317,12 @@ export const CloudUsersPanel: React.FC = () => {
                 <strong>Admin Email:</strong> {apiSession.email}
               </p>
               <p>
-                <strong>Stripe Card Gateway:</strong>{' '}
+                <strong>Subscription Storage:</strong>{' '}
                 {stripeData.stripeConfigured ? (
-                  <span className="text-emerald-600 dark:text-emerald-300 font-bold">Connected (Live API)</span>
+                  <span className="text-emerald-600 dark:text-emerald-300 font-bold">Cloud Firestore + Gateway Active</span>
                 ) : (
-                  <span className="text-amber-600 dark:text-amber-300 font-bold">
-                    Cloud Order Intake Active (Add STRIPE_SECRET_KEY in env for instant card checkout)
+                  <span className="text-cyan-600 dark:text-cyan-300 font-bold">
+                    Cloud Firestore Intake Active (Payment processing not enabled yet)
                   </span>
                 )}
               </p>

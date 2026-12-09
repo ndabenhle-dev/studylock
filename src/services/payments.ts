@@ -10,7 +10,13 @@ import {
   limit,
   Timestamp,
 } from 'firebase/firestore';
-import { auth, db, OperationType, handleFirestoreError } from '../firebase';
+import {
+  auth,
+  isFirebaseConfigured,
+  requireFirebaseServices,
+  OperationType,
+  handleFirestoreError,
+} from '../firebase';
 import {
   BillingCycle,
   ContactInquiryRecord,
@@ -144,7 +150,7 @@ async function getBearerHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (auth.currentUser) {
+  if (auth?.currentUser) {
     const token = await auth.currentUser.getIdToken();
     headers.Authorization = `Bearer ${token}`;
   }
@@ -205,6 +211,7 @@ export async function createSubscriptionOrderInCloud(params: {
     payload.notes = params.notes.trim().slice(0, 500);
   }
 
+  const { db } = requireFirebaseServices();
   try {
     await setDoc(doc(db, 'subscriptions', orderId), payload);
   } catch (err) {
@@ -260,6 +267,7 @@ export async function createServerCheckoutSession(params: {
   }
 
   if (data.stripeConfigured && data.sessionId) {
+    const { db } = requireFirebaseServices();
     try {
       await updateDoc(doc(db, 'subscriptions', params.orderId), {
         paymentStatus: 'checkout_initiated',
@@ -291,7 +299,8 @@ export async function verifyCheckoutReturn(
   }
 
   const resolvedOrderId = orderId || data.orderId;
-  if (data.verified && resolvedOrderId && auth.currentUser?.emailVerified) {
+  if (data.verified && resolvedOrderId && auth?.currentUser?.emailVerified) {
+    const { db } = requireFirebaseServices();
     try {
       await updateDoc(doc(db, 'subscriptions', resolvedOrderId), {
         paymentStatus: 'gateway_verified',
@@ -308,6 +317,7 @@ export async function verifyCheckoutReturn(
 }
 
 export async function fetchAllSubscriptionsForAdmin(): Promise<SubscriptionOrder[]> {
+  const { db } = requireFirebaseServices();
   const path = 'subscriptions';
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(150));
@@ -347,6 +357,7 @@ export async function updateSubscriptionAsAdmin(
   planId: PlanId,
   newStatus: 'paid' | 'cancelled'
 ): Promise<void> {
+  const { db } = requireFirebaseServices();
   const orderPath = `subscriptions/${orderId}`;
   try {
     await updateDoc(doc(db, 'subscriptions', orderId), {
@@ -389,14 +400,15 @@ export async function submitContactInquiry(params: {
   role: string;
   message: string;
 }): Promise<{ ticketId: string; syncedToCloud: boolean }> {
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
   const cleanName = params.name.trim().slice(0, 120);
   const cleanEmail = params.email.trim().slice(0, 200);
   const cleanCountry = params.country.trim().slice(0, 80) || 'Global';
   const cleanRole = params.role.trim().slice(0, 64) || 'Student';
   const cleanMessage = params.message.trim().slice(0, 2000);
 
-  if (user && user.emailVerified) {
+  if (isFirebaseConfigured && user && user.emailVerified) {
+    const { db } = requireFirebaseServices();
     const inquiryId = `inq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     try {
       await setDoc(doc(db, 'inquiries', inquiryId), {
@@ -435,6 +447,7 @@ export async function submitContactInquiry(params: {
 }
 
 export async function fetchAllInquiriesForAdmin(): Promise<ContactInquiryRecord[]> {
+  const { db } = requireFirebaseServices();
   const path = 'inquiries';
   try {
     const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(100));
@@ -468,6 +481,7 @@ export async function updateInquiryStatusAsAdmin(
   inquiryId: string,
   status: 'new' | 'reviewed' | 'resolved'
 ): Promise<void> {
+  const { db } = requireFirebaseServices();
   const path = `inquiries/${inquiryId}`;
   try {
     await updateDoc(doc(db, 'inquiries', inquiryId), { status });

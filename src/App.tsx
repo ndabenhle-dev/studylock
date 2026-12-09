@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   CheckCircle2,
   X,
+  Loader2,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { StudyProvider, useStudy } from './context/StudyContext';
@@ -101,6 +102,7 @@ const AUTH_REQUIRED_VIEWS = [
 function AppContent() {
   const {
     isAuthenticated,
+    authReady,
     isOwnerAdmin,
     firebaseUser,
     currentUser,
@@ -117,6 +119,8 @@ function AppContent() {
   const [currentView, setCurrentView] = useState<string>('landing');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [viewingSubjectDetailId, setViewingSubjectDetailId] = useState<string | null>(null);
+  const [verifyBannerLoading, setVerifyBannerLoading] = useState(false);
+  const [verifyBannerStatus, setVerifyBannerStatus] = useState<string | null>(null);
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -226,7 +230,7 @@ function AppContent() {
           Sign in to access your StudyLock workspace
         </h2>
         <p className="text-xs text-stone-600 dark:text-zinc-400 leading-relaxed max-w-md mx-auto">
-          Create a free account or sign in with Google, Apple, Microsoft, or Email to save your grades, focus streak, study planner, and use the Gemini AI Tutor.
+          Create a free account or sign in with Google or Email to save your grades, focus streak, study planner, and use the Gemini AI Tutor.
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -285,19 +289,52 @@ function AppContent() {
       {isAuthenticated && cloudSyncStatus === 'needs_verification' && (
         <div className="relative z-30 bg-amber-50/90 dark:bg-amber-950/50 backdrop-blur-xl border-b border-amber-200 dark:border-amber-500/25 px-4 py-2 text-xs text-amber-900 dark:text-amber-200">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-            <span>
-              Verify your email address (<strong>{currentUser.email}</strong>) to sync your registration and purchases to Google Cloud.
-            </span>
+            <div>
+              <span>
+                Verify your email address (<strong>{currentUser.email}</strong>) to sync your profile and subscription records to Cloud Firestore.
+              </span>
+              {verifyBannerStatus && (
+                <span className="block text-[11px] font-semibold mt-0.5 text-amber-800 dark:text-amber-300">
+                  {verifyBannerStatus}
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-2">
               <button
-                onClick={() => refreshVerificationStatus()}
-                className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold transition-colors"
+                disabled={verifyBannerLoading}
+                onClick={async () => {
+                  setVerifyBannerLoading(true);
+                  setVerifyBannerStatus(null);
+                  try {
+                    const verified = await refreshVerificationStatus();
+                    if (!verified) {
+                      setVerifyBannerStatus('Not verified yet. Please click the link in your inbox first.');
+                    }
+                  } catch (err: any) {
+                    setVerifyBannerStatus(err?.message || 'Unable to check verification status.');
+                  } finally {
+                    setVerifyBannerLoading(false);
+                  }
+                }}
+                className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-60 text-white font-bold transition-colors"
               >
-                I've Verified — Sync Now
+                {verifyBannerLoading ? 'Checking...' : "I've Verified — Sync Now"}
               </button>
               <button
-                onClick={() => resendVerificationEmail()}
-                className="px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-500/30 bg-white/80 dark:bg-white/10 text-amber-900 dark:text-amber-200 font-semibold hover:bg-amber-100 dark:hover:bg-white/15 transition-colors"
+                disabled={verifyBannerLoading}
+                onClick={async () => {
+                  setVerifyBannerLoading(true);
+                  setVerifyBannerStatus(null);
+                  try {
+                    await resendVerificationEmail();
+                    setVerifyBannerStatus('Verification email resent.');
+                  } catch (err: any) {
+                    setVerifyBannerStatus(err?.message || 'Could not resend email right now.');
+                  } finally {
+                    setVerifyBannerLoading(false);
+                  }
+                }}
+                className="px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-500/30 bg-white/80 dark:bg-white/10 text-amber-900 dark:text-amber-200 font-semibold hover:bg-amber-100 dark:hover:bg-white/15 disabled:opacity-60 transition-colors"
               >
                 Resend Email
               </button>
@@ -419,8 +456,15 @@ function AppContent() {
               </AnimatePresence>
 
               <AnimatePresence mode="wait">
-                <ViewTransition viewKey={`${currentView}-${viewingSubjectDetailId || ''}-${requiresAuth ? 'gate' : 'ok'}`}>
-                  {requiresAuth ? (
+                <ViewTransition viewKey={`${currentView}-${viewingSubjectDetailId || ''}-${!authReady && AUTH_REQUIRED_VIEWS.includes(currentView) ? 'loading' : requiresAuth ? 'gate' : 'ok'}`}>
+                  {!authReady && AUTH_REQUIRED_VIEWS.includes(currentView) ? (
+                    <div className="ios-glass-elevated rounded-3xl p-12 max-w-md mx-auto my-12 text-center space-y-3">
+                      <Loader2 className="w-7 h-7 animate-spin text-indigo-500 mx-auto" />
+                      <p className="text-xs font-bold text-stone-600 dark:text-zinc-300">
+                        Checking your Firebase session...
+                      </p>
+                    </div>
+                  ) : requiresAuth ? (
                     renderAuthGate()
                   ) : (
                     <>
