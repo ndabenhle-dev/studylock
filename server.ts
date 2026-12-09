@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from 'express';
+import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
@@ -92,6 +93,48 @@ const DISALLOWED_FIREBASE_PROJECT_IDS = new Set([
   'chrome-theater-354813',
 ]);
 
+const REQUIRED_CLIENT_FIREBASE_ENV_KEYS = [
+  'VITE_FIREBASE_API_KEY',
+  'VITE_FIREBASE_AUTH_DOMAIN',
+  'VITE_FIREBASE_PROJECT_ID',
+  'VITE_FIREBASE_STORAGE_BUCKET',
+  'VITE_FIREBASE_MESSAGING_SENDER_ID',
+  'VITE_FIREBASE_APP_ID',
+] as const;
+
+const PUBLIC_CLIENT_FIREBASE_ENV_KEYS = [
+  ...REQUIRED_CLIENT_FIREBASE_ENV_KEYS,
+  'VITE_FIREBASE_MEASUREMENT_ID',
+  'VITE_FIREBASE_FIRESTORE_DATABASE_ID',
+] as const;
+
+function getClientFirebaseEnvDiagnostic(): {
+  presentVarNames: string[];
+  missingVarNames: string[];
+} {
+  const presentVarNames: string[] = [];
+  const missingVarNames: string[] = [];
+  for (const key of REQUIRED_CLIENT_FIREBASE_ENV_KEYS) {
+    if (process.env[key]?.trim()) {
+      presentVarNames.push(key);
+    } else {
+      missingVarNames.push(key);
+    }
+  }
+  return { presentVarNames, missingVarNames };
+}
+
+function buildRuntimeFirebaseClientConfig(): Record<string, string> {
+  const cfg: Record<string, string> = {};
+  for (const key of PUBLIC_CLIENT_FIREBASE_ENV_KEYS) {
+    const val = process.env[key]?.trim();
+    if (val) {
+      cfg[key] = val;
+    }
+  }
+  return cfg;
+}
+
 function resolveServerFirebaseConfig(): { projectId: string | null; error: string | null } {
   const serverProject = process.env.FIREBASE_PROJECT_ID?.trim() || '';
   const clientProject = process.env.VITE_FIREBASE_PROJECT_ID?.trim() || '';
@@ -99,7 +142,8 @@ function resolveServerFirebaseConfig(): { projectId: string | null; error: strin
   if (serverProject && clientProject && serverProject !== clientProject) {
     return {
       projectId: null,
-      error: `Firebase project mismatch: FIREBASE_PROJECT_ID ("${serverProject}") does not match VITE_FIREBASE_PROJECT_ID ("${clientProject}"). Both frontend and backend must target the same Firebase project (studylock-aad57).`,
+      error:
+        'Firebase project mismatch: FIREBASE_PROJECT_ID does not match VITE_FIREBASE_PROJECT_ID. Both must reference the same StudyLock Firebase project.',
     };
   }
 
@@ -108,14 +152,15 @@ function resolveServerFirebaseConfig(): { projectId: string | null; error: strin
     return {
       projectId: null,
       error:
-        'Missing Firebase project configuration on the server. Set FIREBASE_PROJECT_ID or VITE_FIREBASE_PROJECT_ID (for studylock-aad57) in .env or environment variables.',
+        'Missing Firebase project configuration on the server. Set FIREBASE_PROJECT_ID or VITE_FIREBASE_PROJECT_ID in your environment variables.',
     };
   }
 
   if (DISALLOWED_FIREBASE_PROJECT_IDS.has(projectId)) {
     return {
       projectId: null,
-      error: `Legacy or placeholder Firebase project ID "${projectId}" is disabled. Configure FIREBASE_PROJECT_ID and VITE_FIREBASE_PROJECT_ID to studylock-aad57.`,
+      error:
+        'Legacy or placeholder Firebase project ID is disabled. Update FIREBASE_PROJECT_ID and VITE_FIREBASE_PROJECT_ID to your active Firebase project.',
     };
   }
 
@@ -184,6 +229,13 @@ async function startServer() {
   app.use(express.json());
 
   const { projectId, error: firebaseConfigError } = resolveServerFirebaseConfig();
+  const envDiag = getClientFirebaseEnvDiagnostic();
+  console.info('[StudyLock Server Env Diagnostic]', {
+    clientVarsPresent: envDiag.presentVarNames,
+    clientVarsMissing: envDiag.missingVarNames,
+    serverAuthProjectConfigured: Boolean(projectId),
+    geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+  });
   if (firebaseConfigError) {
     console.error('[StudyLock Server] Firebase Configuration Error:', firebaseConfigError);
   }
@@ -204,6 +256,7 @@ async function startServer() {
   // 1. Public Health Check
   app.get('/api/health', (_req, res) => {
     const { projectId: activeProjectId, error: activeFirebaseError } = resolveServerFirebaseConfig();
+    const healthEnvDiag = getClientFirebaseEnvDiagnostic();
     res.json({
       status: 'ok',
       service: 'StudyLock Server',
@@ -211,7 +264,7 @@ async function startServer() {
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
       authConfigured: Boolean(activeProjectId),
-      firebaseProjectId: activeProjectId,
+      missingClientFirebaseVars: healthEnvDiag.missingVarNames,
       ...(activeFirebaseError ? { firebaseConfigError: activeFirebaseError } : {}),
     });
   });
@@ -728,9 +781,21 @@ Provide an educational marking assessment in strictly valid JSON:
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    const indexHtmlPath = path.join(distPath, 'index.html');
+    app.use(express.static(distPath, { index: false }));
     app.get('*all', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      if (!fs.existsSync(indexHtmlPath)) {
+        return res.status(500).send('Production build not found.');
+      }
+      const html = fs.readFileSync(indexHtmlPath, 'utf-8');
+      const runtimeConfig = buildRuntimeFirebaseClientConfig();
+      const serialized = JSON.stringify(runtimeConfig).replace(/</g, '\\u003c');
+      const bootstrapScript = `<script>window.__STUDYLOCK_FIREBASE_ENV__=${serialized};</script>`;
+      const injectedHtml = html.includes('</head>')
+        ? html.replace('</head>', `  ${bootstrapScript}\n  </head>`)
+        : `${bootstrapScript}\n${html}`;
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.send(injectedHtml);
     });
   }
 

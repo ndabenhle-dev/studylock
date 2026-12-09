@@ -17,41 +17,102 @@ const DISALLOWED_LEGACY_PROJECT_IDS = new Set([
   'chrome-theater-354813',
 ]);
 
-const envApiKey = import.meta.env.VITE_FIREBASE_API_KEY?.trim() || '';
-const envAuthDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || '';
-const envProjectId = import.meta.env.VITE_FIREBASE_PROJECT_ID?.trim() || '';
-const envStorageBucket = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET?.trim() || '';
-const envMessagingSenderId = import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim() || '';
-const envAppId = import.meta.env.VITE_FIREBASE_APP_ID?.trim() || '';
-const envMeasurementId = import.meta.env.VITE_FIREBASE_MEASUREMENT_ID?.trim() || '';
-const envDatabaseId = import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim() || '';
+type FirebaseEnvKey =
+  | 'VITE_FIREBASE_API_KEY'
+  | 'VITE_FIREBASE_AUTH_DOMAIN'
+  | 'VITE_FIREBASE_PROJECT_ID'
+  | 'VITE_FIREBASE_STORAGE_BUCKET'
+  | 'VITE_FIREBASE_MESSAGING_SENDER_ID'
+  | 'VITE_FIREBASE_APP_ID'
+  | 'VITE_FIREBASE_MEASUREMENT_ID'
+  | 'VITE_FIREBASE_FIRESTORE_DATABASE_ID';
 
-const REQUIRED_ENV_PAIRS: ReadonlyArray<[string, string]> = [
-  ['VITE_FIREBASE_API_KEY', envApiKey],
-  ['VITE_FIREBASE_AUTH_DOMAIN', envAuthDomain],
-  ['VITE_FIREBASE_PROJECT_ID', envProjectId],
-  ['VITE_FIREBASE_STORAGE_BUCKET', envStorageBucket],
-  ['VITE_FIREBASE_MESSAGING_SENDER_ID', envMessagingSenderId],
-  ['VITE_FIREBASE_APP_ID', envAppId],
+function readFirebaseEnv(key: FirebaseEnvKey): { value: string; source: 'build' | 'runtime' | 'missing' } {
+  const buildVal = import.meta.env[key]?.trim();
+  if (buildVal) {
+    return { value: buildVal, source: 'build' };
+  }
+  if (typeof window !== 'undefined') {
+    const runtimeVal = window.__STUDYLOCK_FIREBASE_ENV__?.[key]?.trim();
+    if (runtimeVal) {
+      return { value: runtimeVal, source: 'runtime' };
+    }
+  }
+  return { value: '', source: 'missing' };
+}
+
+const apiKeyEntry = readFirebaseEnv('VITE_FIREBASE_API_KEY');
+const authDomainEntry = readFirebaseEnv('VITE_FIREBASE_AUTH_DOMAIN');
+const projectIdEntry = readFirebaseEnv('VITE_FIREBASE_PROJECT_ID');
+const storageBucketEntry = readFirebaseEnv('VITE_FIREBASE_STORAGE_BUCKET');
+const messagingSenderIdEntry = readFirebaseEnv('VITE_FIREBASE_MESSAGING_SENDER_ID');
+const appIdEntry = readFirebaseEnv('VITE_FIREBASE_APP_ID');
+const measurementIdEntry = readFirebaseEnv('VITE_FIREBASE_MEASUREMENT_ID');
+const databaseIdEntry = readFirebaseEnv('VITE_FIREBASE_FIRESTORE_DATABASE_ID');
+
+const envApiKey = apiKeyEntry.value;
+const envAuthDomain = authDomainEntry.value;
+const envProjectId = projectIdEntry.value;
+const envStorageBucket = storageBucketEntry.value;
+const envMessagingSenderId = messagingSenderIdEntry.value;
+const envAppId = appIdEntry.value;
+const envMeasurementId = measurementIdEntry.value;
+const envDatabaseId = databaseIdEntry.value;
+
+const REQUIRED_ENV_PAIRS: ReadonlyArray<[FirebaseEnvKey, string, 'build' | 'runtime' | 'missing']> = [
+  ['VITE_FIREBASE_API_KEY', envApiKey, apiKeyEntry.source],
+  ['VITE_FIREBASE_AUTH_DOMAIN', envAuthDomain, authDomainEntry.source],
+  ['VITE_FIREBASE_PROJECT_ID', envProjectId, projectIdEntry.source],
+  ['VITE_FIREBASE_STORAGE_BUCKET', envStorageBucket, storageBucketEntry.source],
+  ['VITE_FIREBASE_MESSAGING_SENDER_ID', envMessagingSenderId, messagingSenderIdEntry.source],
+  ['VITE_FIREBASE_APP_ID', envAppId, appIdEntry.source],
 ];
+
+export const configuredFirebaseEnvVars: string[] = REQUIRED_ENV_PAIRS
+  .filter(([, value]) => Boolean(value))
+  .map(([key]) => key);
 
 export const missingFirebaseEnvVars: string[] = REQUIRED_ENV_PAIRS
   .filter(([, value]) => !value)
   .map(([key]) => key);
 
+export const firebaseConfigDiagnostic = {
+  configured: missingFirebaseEnvVars.length === 0 && !DISALLOWED_LEGACY_PROJECT_IDS.has(envProjectId),
+  configuredVarNames: configuredFirebaseEnvVars,
+  missingVarNames: missingFirebaseEnvVars,
+  optionalVarStatus: {
+    VITE_FIREBASE_MEASUREMENT_ID: measurementIdEntry.source !== 'missing' ? 'present' : 'missing',
+    VITE_FIREBASE_FIRESTORE_DATABASE_ID: databaseIdEntry.source !== 'missing' ? 'present' : 'default',
+  },
+  sources: Array.from(
+    new Set(REQUIRED_ENV_PAIRS.map(([, , src]) => src).filter((s) => s !== 'missing'))
+  ),
+};
+
 export const firebaseConfigError: string | null =
   missingFirebaseEnvVars.length > 0
     ? `Missing required Firebase environment variable(s): ${missingFirebaseEnvVars.join(
         ', '
-      )}. Configure them for your StudyLock Firebase project (studylock-aad57).`
+      )}. Set these variables in your hosting environment (build env for static hosting or runtime env for Node/Cloud Run) and redeploy.`
     : DISALLOWED_LEGACY_PROJECT_IDS.has(envProjectId)
-    ? `Legacy or placeholder Firebase project ID "${envProjectId}" is disabled. Configure VITE_FIREBASE_PROJECT_ID for studylock-aad57.`
+    ? 'Legacy or placeholder Firebase project ID is disabled. Set VITE_FIREBASE_PROJECT_ID to your active StudyLock Firebase project.'
     : null;
 
 export const isFirebaseConfigured = firebaseConfigError === null;
 
 if (firebaseConfigError) {
-  console.error('[StudyLock Firebase Configuration Error]', firebaseConfigError);
+  console.error('[StudyLock Firebase Startup Diagnostic]', {
+    status: 'unconfigured',
+    missingVarNames: missingFirebaseEnvVars,
+    configuredVarNames: configuredFirebaseEnvVars,
+  });
+} else {
+  console.info('[StudyLock Firebase Startup Diagnostic]', {
+    status: 'configured',
+    configuredVarNames: configuredFirebaseEnvVars,
+    missingVarNames: [],
+    sources: firebaseConfigDiagnostic.sources,
+  });
 }
 
 export const firebaseConfig: FirebaseOptions = isFirebaseConfigured
@@ -167,8 +228,6 @@ export async function testConnection(): Promise<ConnectionCheckResult> {
     console.error('[StudyLock Firestore] Connection check failed:', {
       code: errCode,
       message: errMessage,
-      projectId: firebaseProjectId,
-      databaseId: firestoreDatabaseId,
       path: 'test/connection',
       uid: auth.currentUser?.uid || null,
     });

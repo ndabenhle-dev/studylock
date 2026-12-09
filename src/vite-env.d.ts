@@ -14,3 +14,7 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+interface Window {
+  __STUDYLOCK_FIREBASE_ENV__?: Partial<Record<keyof ImportMetaEnv, string>>;
+}
