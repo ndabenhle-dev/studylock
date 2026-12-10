@@ -54,16 +54,15 @@ export function createPaystackProviderAdapter(
         settlementPolicy:
           'Funds settle directly to the adult merchant owner’s approved South African payout bank account configured in Paystack.',
         hostedMethodsNotice:
-          'Available checkout methods (Visa, Mastercard, American Express, International Cards, Instant EFT via Ozow, Capitec Pay, Apple Pay, Google Pay, QR payments) are controlled by merchant approval on Paystack Hosted Checkout.',
+          'Available checkout methods (Apple Pay, American Express, Visa, Mastercard Credit & Debit, Google Pay, Instant EFT via Ozow, Capitec Pay, and QR) are controlled by merchant approval on Paystack Hosted Checkout.',
         merchantApprovedMethods: [
-          'Visa',
-          'Mastercard',
+          'Apple Pay',
           'American Express',
-          'International Cards',
+          'Visa',
+          'Mastercard (Credit & Debit)',
+          'Google Pay',
           'Instant EFT (Ozow)',
           'Capitec Pay',
-          'Apple Pay',
-          'Google Pay',
           'QR Payments',
         ],
         configError: cfg.ready ? null : cfg.configError,

@@ -65,6 +65,7 @@ export type PlanId = 'free' | 'advanced' | 'ultimate';
 export type BillingCycle = 'monthly' | 'annual' | 'free';
 export type PaymentStatus =
   | 'free_active'
+  | 'trial_active'
   | 'awaiting_payment'
   | 'checkout_initiated'
   | 'gateway_verified'
@@ -129,6 +130,12 @@ export interface PaystackTransactionRecord {
 }
 
 export type PaymentProviderId = 'paystack' | 'mtn_momo';
+export type GlobalPaymentMethodId =
+  | 'apple_pay'
+  | 'amex'
+  | 'visa'
+  | 'mastercard'
+  | 'google_pay';
 
 export interface PaymentProviderPublicStatus {
   id: PaymentProviderId;

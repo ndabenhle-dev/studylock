@@ -13,6 +13,40 @@ export type PaystackTxStatus =
   | 'amount_mismatch'
   | 'currency_mismatch';
 
+export type PaystackPaymentMethodId =
+  | 'apple_pay'
+  | 'amex'
+  | 'visa'
+  | 'mastercard'
+  | 'google_pay';
+
+export const PAYSTACK_METHOD_CHANNELS: Record<PaystackPaymentMethodId, string[]> = {
+  apple_pay: ['apple_pay', 'card'],
+  amex: ['card'],
+  visa: ['card'],
+  mastercard: ['card'],
+  google_pay: ['card', 'google_pay'],
+};
+
+export function resolvePaystackChannels(preferredMethod?: string): {
+  preferredMethod: PaystackPaymentMethodId | null;
+  channels: string[] | null;
+} {
+  if (!preferredMethod) {
+    return { preferredMethod: null, channels: null };
+  }
+  const normalized = String(preferredMethod).trim().toLowerCase() as PaystackPaymentMethodId;
+  const channels = PAYSTACK_METHOD_CHANNELS[normalized];
+  if (!channels) {
+    throw new PaystackServiceError(
+      400,
+      'Unsupported payment method selected. Choose Apple Pay, American Express, Visa, Mastercard, or Google Pay.',
+      'INVALID_PAYMENT_METHOD'
+    );
+  }
+  return { preferredMethod: normalized, channels: [...channels] };
+}
+
 export interface PaystackPlanPricing {
   planId: PaidPlanId;
   planName: string;
@@ -189,6 +223,7 @@ export interface StoredPaystackTransaction {
   status: PaystackTxStatus;
   gateway: 'paystack';
   mode: PaystackMode;
+  preferredMethod?: PaystackPaymentMethodId | null;
   accessCode?: string | null;
   authorizationUrl?: string | null;
   paystackTransactionId?: string | number | null;
@@ -373,6 +408,7 @@ export interface PaystackInitializeInput {
   currency: string;
   existingOrderId?: string;
   requestedReference?: string;
+  preferredMethod?: string;
   callbackUrl: string;
 }
 
@@ -385,6 +421,8 @@ export interface PaystackInitializeResult {
   amountMinorUnits: number;
   currency: 'ZAR';
   mode: PaystackMode;
+  preferredMethod: PaystackPaymentMethodId | null;
+  channels: string[] | null;
   recurringBilling: false;
 }
 
@@ -412,6 +450,7 @@ export async function initializePaystackCheckout(params: {
   }
 
   const pricing = resolvePaystackPlanAmount(input.planId, input.billingCycle, input.currency);
+  const { preferredMethod, channels } = resolvePaystackChannels(input.preferredMethod);
   const cleanName = String(input.clientName || 'StudyLock Learner').trim().slice(0, 120) || 'StudyLock Learner';
   const cleanCountry = String(input.country || 'South Africa').trim().slice(0, 80) || 'South Africa';
   const nowIso = new Date().toISOString();
@@ -502,6 +541,7 @@ export async function initializePaystackCheckout(params: {
       status: 'pending',
       gateway: 'paystack',
       mode: config.mode,
+      preferredMethod,
       accessCode: null,
       authorizationUrl: null,
       paystackTransactionId: null,
@@ -535,6 +575,7 @@ export async function initializePaystackCheckout(params: {
         currency: 'ZAR',
         reference,
         callback_url: input.callbackUrl,
+        ...(channels ? { channels } : {}),
         metadata: {
           orderId,
           uid: input.uid,
@@ -542,6 +583,7 @@ export async function initializePaystackCheckout(params: {
           billingCycle: pricing.billingCycle,
           clientName: cleanName,
           country: cleanCountry,
+          preferredMethod: preferredMethod || 'all',
           recurringBilling: false,
         },
       }),
@@ -600,6 +642,8 @@ export async function initializePaystackCheckout(params: {
     amountMinorUnits: pricing.amountMinorUnits,
     currency: 'ZAR',
     mode: config.mode,
+    preferredMethod,
+    channels,
     recurringBilling: false,
   };
 }

@@ -201,7 +201,7 @@
         },
         "paymentStatus": {
           "type": "string",
-          "enum": ["free_active", "awaiting_payment", "checkout_initiated", "gateway_verified", "paid", "failed", "refunded", "cancelled"]
+          "enum": ["free_active", "trial_active", "awaiting_payment", "checkout_initiated", "gateway_verified", "paid", "failed", "refunded", "cancelled"]
         },
         "paymentReference": {
           "type": "string",

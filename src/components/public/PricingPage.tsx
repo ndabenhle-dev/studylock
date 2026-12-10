@@ -17,11 +17,12 @@ import {
 import { LiquidCard, IOS_SPRING } from '../common/MotionPrimitives';
 import { GlassyIcon } from '../common/GlassyIcon';
 import { useAuth } from '../../context/AuthContext';
-import { BillingCycle, PlanId, SubscriptionOrder } from '../../types';
+import { BillingCycle, GlobalPaymentMethodId, PlanId, SubscriptionOrder } from '../../types';
 import {
   CurrencyMeta,
   ExtendedPaymentsConfig,
   GLOBAL_CURRENCIES,
+  GLOBAL_PAYMENT_METHODS,
   WORLD_COUNTRIES,
   PLAN_USD_CATALOG,
   PaystackVerifyStatusResponse,
@@ -32,7 +33,9 @@ import {
   fetchPaystackTransactionStatus,
   formatMoney,
   initializePaystackCheckout,
+  startSevenDayFreeTrial,
 } from '../../services/payments';
+import { PaymentMethodsShowcase, PaymentMethodSelector } from './PaymentMethodBadges';
 
 interface PricingPageProps {
   onNavigate: (view: string) => void;
@@ -77,7 +80,7 @@ const PLANS: PlanDisplay[] = [
     name: 'Advanced Learner',
     audience: 'For consistent distinction prep',
     description: 'Full exam preparation toolkit with AI Tutor support and unlimited testing.',
-    cta: 'Register & Choose Advanced',
+    cta: 'Start 7-Day Free Trial',
     highlighted: true,
     features: [
       'Everything in Free Starter',
@@ -94,7 +97,7 @@ const PLANS: PlanDisplay[] = [
     name: 'Ultimate Distinction',
     audience: 'For top 80%+ distinction goals',
     description: 'Complete mastery suite with unlimited AI tutoring, question synthesis, and exam simulation.',
-    cta: 'Register & Choose Ultimate',
+    cta: 'Start 7-Day Free Trial',
     highlighted: false,
     features: [
       'Everything in Advanced Learner',
@@ -140,6 +143,13 @@ export const PricingPage: React.FC<PricingPageProps> = ({
   const [isInitiatingPaystack, setIsInitiatingPaystack] = useState(false);
   const [isCheckingVerify, setIsCheckingVerify] = useState(false);
   const [isRecheckingReturn, setIsRecheckingReturn] = useState(false);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<GlobalPaymentMethodId>('visa');
+  const [isStartingTrial, setIsStartingTrial] = useState(false);
+  const [trialReceipt, setTrialReceipt] = useState<{
+    activated: boolean;
+    expiresAt: string | null;
+    preferredMethodLabel: string;
+  } | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [completedOrder, setCompletedOrder] = useState<SubscriptionOrder | null>(null);
 
@@ -166,6 +176,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
   const openPlanCheckout = (planId: PlanId) => {
     setCheckoutError(null);
     setCompletedOrder(null);
+    setTrialReceipt(null);
     setCheckoutPlan(planId);
     if (isAuthenticated && currentUser.name && currentUser.name !== 'Guest Learner') {
       setClientName(currentUser.name);
@@ -220,6 +231,47 @@ export const PricingPage: React.FC<PricingPageProps> = ({
     }
   };
 
+  const handleStartFreeTrial = async () => {
+    if (!checkoutPlan || checkoutPlan === 'free' || !firebaseUser) return;
+    if (!firebaseUser.emailVerified) {
+      setCheckoutError('Please verify your email address first before starting your 7-day free trial.');
+      return;
+    }
+    if (!clientName.trim()) {
+      setCheckoutError('Please enter your full name to register for the 7-day free trial.');
+      return;
+    }
+
+    setIsStartingTrial(true);
+    setCheckoutError(null);
+    try {
+      const res = await startSevenDayFreeTrial({
+        uid: firebaseUser.uid,
+        clientName: clientName.trim(),
+        clientEmail: firebaseUser.email || currentUser.email,
+        country: clientCountry,
+        planId: checkoutPlan,
+        billingCycle,
+        currency: selectedCurrency,
+        preferredMethod: selectedPaymentMethod,
+        notes: clientNotes.trim() || undefined,
+      });
+      if (res.activated) {
+        await refreshProfileFromCloud();
+      }
+      setTrialReceipt({
+        activated: res.activated,
+        expiresAt: res.subscriptionExpiresAt,
+        preferredMethodLabel: res.preferredMethodLabel,
+      });
+      setCompletedOrder(res.order);
+    } catch (err: any) {
+      setCheckoutError(err?.message || 'Unable to start 7-day free trial right now.');
+    } finally {
+      setIsStartingTrial(false);
+    }
+  };
+
   const handlePaystackCheckout = async () => {
     if (!checkoutPlan || checkoutPlan === 'free' || !firebaseUser) return;
     if (!firebaseUser.emailVerified) {
@@ -244,6 +296,7 @@ export const PricingPage: React.FC<PricingPageProps> = ({
         currency: 'ZAR',
         clientName: clientName.trim(),
         country: clientCountry,
+        preferredMethod: selectedPaymentMethod,
       });
       window.location.assign(result.authorizationUrl);
     } catch (err: any) {
@@ -269,13 +322,13 @@ export const PricingPage: React.FC<PricingPageProps> = ({
   };
 
   const activeCurrencyMeta = currencies.find((c) => c.code === selectedCurrency) || GLOBAL_CURRENCIES[0];
+  const activePaymentMethodMeta =
+    GLOBAL_PAYMENT_METHODS.find((m) => m.id === selectedPaymentMethod) || GLOBAL_PAYMENT_METHODS[2];
   const paystackCfg = paymentsConfig?.paystack;
-  const isPaystackReadyForZar = Boolean(
-    paymentsConfig?.backendReachable &&
-      paystackCfg?.enabled &&
-      paystackCfg?.configured &&
-      selectedCurrency === 'ZAR'
+  const isPaystackHostedReady = Boolean(
+    paymentsConfig?.backendReachable && paystackCfg?.enabled && paystackCfg?.configured
   );
+  const isPaystackReadyForZar = Boolean(isPaystackHostedReady && selectedCurrency === 'ZAR');
 
   return (
     <div className="min-h-screen py-12 sm:py-20">
@@ -527,6 +580,13 @@ export const PricingPage: React.FC<PricingPageProps> = ({
           })}
         </div>
 
+        <PaymentMethodsShowcase
+          selectedMethod={selectedPaymentMethod}
+          onSelectMethod={setSelectedPaymentMethod}
+          paystackReady={isPaystackHostedReady}
+          paystackMode={paystackCfg?.mode === 'live' ? 'live' : 'test'}
+        />
+
         <LiquidCard className="p-8 text-center max-w-3xl mx-auto">
           <h3 className="font-display font-black text-base text-stone-900 dark:text-white">
             High Schools, Tutors & Educational Organizations Worldwide
@@ -586,11 +646,19 @@ export const PricingPage: React.FC<PricingPageProps> = ({
                     <h4 className="font-display text-lg font-black text-stone-900 dark:text-white">
                       {completedOrder.planId === 'free'
                         ? 'Registration Confirmed'
+                        : trialReceipt?.activated
+                        ? '7-Day Free Trial Activated!'
+                        : trialReceipt
+                        ? 'Trial Registration Saved in Google Cloud'
                         : 'Subscription Record Saved in Firestore'}
                     </h4>
                     <p className="text-xs text-stone-600 dark:text-zinc-400 mt-1 max-w-md mx-auto leading-relaxed">
                       {completedOrder.planId === 'free'
                         ? 'Your free account profile and subscription record are synced to Cloud Firestore.'
+                        : trialReceipt?.activated
+                        ? `Your 7-day ${completedOrder.planName} trial is active now (${trialReceipt.preferredMethodLabel} saved as your preferred payment method; no card details collected).`
+                        : trialReceipt
+                        ? `Your details and preferred payment method (${trialReceipt.preferredMethodLabel}) are registered in Google Cloud Firestore for trial activation.`
                         : 'Your selected plan, country, and reference have been saved in Cloud Firestore. Online payment processing is not enabled yet.'}
                     </p>
                   </div>
@@ -610,8 +678,24 @@ export const PricingPage: React.FC<PricingPageProps> = ({
                         {completedOrder.planName} ({completedOrder.billingCycle})
                       </span>
                     </div>
+                    {trialReceipt && (
+                      <div className="flex justify-between">
+                        <span className="text-stone-500 dark:text-zinc-400">Preferred Method</span>
+                        <span className="font-bold text-stone-900 dark:text-white">
+                          {trialReceipt.preferredMethodLabel}
+                        </span>
+                      </div>
+                    )}
+                    {trialReceipt?.expiresAt && (
+                      <div className="flex justify-between">
+                        <span className="text-stone-500 dark:text-zinc-400">Trial Ends</span>
+                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-300">
+                          {new Date(trialReceipt.expiresAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between">
-                      <span className="text-stone-500 dark:text-zinc-400">Amount</span>
+                      <span className="text-stone-500 dark:text-zinc-400">Amount Due Now</span>
                       <span className="font-mono font-black text-indigo-600 dark:text-cyan-300">
                         {formatMoney(completedOrder.amount, completedOrder.currency)} ({completedOrder.currency})
                       </span>
@@ -838,6 +922,11 @@ export const PricingPage: React.FC<PricingPageProps> = ({
                           </span>
                         </div>
 
+                        <PaymentMethodSelector
+                          selectedMethod={selectedPaymentMethod}
+                          onSelectMethod={setSelectedPaymentMethod}
+                        />
+
                         {!paymentsConfig?.backendReachable ? (
                           <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
                             Online Paystack checkout requires the StudyLock Express backend (unavailable on static hosting). You can still save a manual registration record below.
@@ -862,20 +951,41 @@ export const PricingPage: React.FC<PricingPageProps> = ({
                           </div>
                         ) : (
                           <p className="text-[11px] text-stone-600 dark:text-zinc-300 leading-relaxed">
-                            Redirects securely to Paystack Hosted Checkout, which displays the payment methods approved on the merchant account (Visa, Mastercard, American Express, International Cards, Instant EFT via Ozow, Capitec Pay, Apple Pay, Google Pay, and QR).
+                            Redirects securely to Paystack Hosted Checkout with <strong>{activePaymentMethodMeta.name}</strong> enabled (alongside merchant-approved cards and wallets).
                           </p>
                         )}
 
                         <p className="text-[10px] text-stone-500 dark:text-zinc-400 flex items-center gap-1.5">
                           <Lock className="w-3 h-3 shrink-0" />
                           <span>
-                            One-time ZAR payment only (recurring disabled). Card details and PINs are never collected in StudyLock.
+                            No card numbers or PINs are collected now. Start your 7-day free trial immediately—card/wallet checkout opens on Paystack once merchant verification completes.
                           </span>
                         </p>
 
                         <button
                           type="button"
-                          disabled={!isPaystackReadyForZar || isInitiatingPaystack || isSubmitting}
+                          disabled={isStartingTrial || isInitiatingPaystack || isSubmitting}
+                          onClick={handleStartFreeTrial}
+                          className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all"
+                        >
+                          {isStartingTrial ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Activating 7-Day Free Trial...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-4 h-4" />
+                              <span>
+                                Start 7-Day Free Trial ({activePaymentMethodMeta.name} Saved · R0 Now)
+                              </span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={!isPaystackReadyForZar || isInitiatingPaystack || isSubmitting || isStartingTrial}
                           onClick={handlePaystackCheckout}
                           className="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-all"
                         >
@@ -893,9 +1003,9 @@ export const PricingPage: React.FC<PricingPageProps> = ({
                                     ? `Pay ${formatMoney(
                                         computePlanPrice(checkoutPlan, billingCycle, 'ZAR', currencies).amount,
                                         'ZAR'
-                                      )} via Paystack Hosted Checkout`
-                                    : 'Pay with Paystack (ZAR Only)'
-                                  : 'Paystack Checkout (Disabled in Development)'}
+                                      )} via ${activePaymentMethodMeta.name}`
+                                    : `Pay with ${activePaymentMethodMeta.name} (ZAR Only)`
+                                  : `Pay with ${activePaymentMethodMeta.name} (Pending Merchant Review)`}
                               </span>
                             </>
                           )}

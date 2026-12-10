@@ -115,7 +115,7 @@ service cloud.firestore {
       data.billingCycle is string && data.billingCycle in ['monthly', 'annual', 'free'] &&
       data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8 &&
       data.amount is number && data.amount >= 0 && data.amount <= 1000000 &&
-      data.paymentStatus is string && data.paymentStatus in ['free_active', 'awaiting_payment', 'checkout_initiated', 'gateway_verified', 'paid', 'failed', 'refunded', 'cancelled'] &&
+      data.paymentStatus is string && data.paymentStatus in ['free_active', 'trial_active', 'awaiting_payment', 'checkout_initiated', 'gateway_verified', 'paid', 'failed', 'refunded', 'cancelled'] &&
       data.paymentReference is string && data.paymentReference.size() >= 4 && data.paymentReference.size() <= 128 &&
       (!('gatewayProvider' in data) || (data.gatewayProvider is string && data.gatewayProvider.size() <= 40)) &&
       (!('gatewaySessionId' in data) || (data.gatewaySessionId is string && data.gatewaySessionId.size() <= 200)) &&
@@ -235,7 +235,7 @@ service cloud.firestore {
         (
           (
             isAdmin() &&
-            (!('gatewayProvider' in existing()) || !(existing().gatewayProvider in ['paystack', 'mtn_momo']) || incoming().paymentStatus == 'cancelled')
+            (!('gatewayProvider' in existing()) || !(existing().gatewayProvider in ['paystack', 'mtn_momo', 'free_trial']) || incoming().paymentStatus == 'cancelled')
           ) ||
           (
             existing().uid == request.auth.uid &&

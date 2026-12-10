@@ -20,12 +20,59 @@ import {
 import {
   BillingCycle,
   ContactInquiryRecord,
+  GlobalPaymentMethodId,
   PaymentsConfigResponse,
   PaystackTransactionRecord,
   PaystackTxStatus,
   PlanId,
   SubscriptionOrder,
 } from '../types';
+
+export interface GlobalPaymentMethodMeta {
+  id: GlobalPaymentMethodId;
+  name: string;
+  subtitle: string;
+  category: 'wallet' | 'card';
+  paystackChannels: string[];
+}
+
+export const GLOBAL_PAYMENT_METHODS: GlobalPaymentMethodMeta[] = [
+  {
+    id: 'apple_pay',
+    name: 'Apple Pay',
+    subtitle: 'Express Wallet (Safari & iOS)',
+    category: 'wallet',
+    paystackChannels: ['apple_pay', 'card'],
+  },
+  {
+    id: 'amex',
+    name: 'American Express',
+    subtitle: 'Credit & Charge Cards',
+    category: 'card',
+    paystackChannels: ['card'],
+  },
+  {
+    id: 'visa',
+    name: 'Visa',
+    subtitle: 'Credit & Debit Cards',
+    category: 'card',
+    paystackChannels: ['card'],
+  },
+  {
+    id: 'mastercard',
+    name: 'Mastercard',
+    subtitle: 'Credit & Debit Cards',
+    category: 'card',
+    paystackChannels: ['card'],
+  },
+  {
+    id: 'google_pay',
+    name: 'Google Pay',
+    subtitle: 'Express Wallet (Android & Chrome)',
+    category: 'wallet',
+    paystackChannels: ['card', 'google_pay'],
+  },
+];
 
 export interface CurrencyMeta {
   code: string;
@@ -300,6 +347,7 @@ export async function initializePaystackCheckout(params: {
   clientName: string;
   country: string;
   orderId?: string;
+  preferredMethod?: GlobalPaymentMethodId;
 }): Promise<PaystackInitializeResponse> {
   if (params.currency.toUpperCase() !== 'ZAR') {
     throw new Error('Paystack checkout currently supports ZAR (South African Rand) only.');
@@ -443,6 +491,98 @@ export async function createSubscriptionOrderInCloud(params: {
     notes: payload.notes,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
+  };
+}
+
+export interface StartSevenDayTrialResponse {
+  activated: boolean;
+  fallbackSavedOnly?: boolean;
+  order: SubscriptionOrder;
+  trialDays: number;
+  preferredMethod: GlobalPaymentMethodId;
+  preferredMethodLabel: string;
+  subscriptionTier: Exclude<PlanId, 'free'>;
+  subscriptionExpiresAt: string | null;
+}
+
+export async function startSevenDayFreeTrial(params: {
+  uid: string;
+  clientName: string;
+  clientEmail: string;
+  country: string;
+  planId: Exclude<PlanId, 'free'>;
+  billingCycle: Exclude<BillingCycle, 'free'>;
+  currency: string;
+  preferredMethod: GlobalPaymentMethodId;
+  notes?: string;
+}): Promise<StartSevenDayTrialResponse> {
+  const methodMeta =
+    GLOBAL_PAYMENT_METHODS.find((m) => m.id === params.preferredMethod) || GLOBAL_PAYMENT_METHODS[2];
+  const headers = await getBearerHeaders();
+
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/subscriptions/start-free-trial`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        planId: params.planId,
+        billingCycle: params.billingCycle,
+        currency: params.currency,
+        clientName: params.clientName,
+        country: params.country,
+        preferredMethod: params.preferredMethod,
+        notes: params.notes || '',
+      }),
+    });
+    const data = await parseJsonSafe(res);
+    if (res.ok && data?.activated && data?.order) {
+      return data as StartSevenDayTrialResponse;
+    }
+    // If user already used their trial, already has an active plan, or email isn't verified, surface cleanly
+    if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 409) {
+      throw new Error(data?.error || 'Could not start 7-day free trial.');
+    }
+  } catch (err: any) {
+    // Re-throw explicit business/validation errors; fall back only on backend unavailability (404/503/network)
+    if (
+      err?.message &&
+      (err.message.includes('already') ||
+        err.message.includes('verify') ||
+        err.message.includes('active plan'))
+    ) {
+      throw err;
+    }
+  }
+
+  // Safe static-host / Firestore-IAM fallback: save trial registration & chosen payment method in Firestore
+  const trialNote = [
+    `7-Day Free Trial Requested (No Card Collected) · Preferred payment method: ${methodMeta.name}`,
+    params.notes?.trim() ? `Note: ${params.notes.trim()}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const savedOrder = await createSubscriptionOrderInCloud({
+    uid: params.uid,
+    clientName: params.clientName,
+    clientEmail: params.clientEmail,
+    country: params.country,
+    planId: params.planId,
+    billingCycle: params.billingCycle,
+    currency: params.currency,
+    amount: 0,
+    notes: trialNote,
+  });
+
+  return {
+    activated: false,
+    fallbackSavedOnly: true,
+    order: savedOrder,
+    trialDays: 7,
+    preferredMethod: params.preferredMethod,
+    preferredMethodLabel: methodMeta.name,
+    subscriptionTier: params.planId,
+    subscriptionExpiresAt: null,
   };
 }
 

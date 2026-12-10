@@ -13,6 +13,7 @@ import {
   isSubscriptionExpired,
   processPaystackWebhook,
   readPaystackConfig,
+  resolvePaystackChannels,
   verifyAndSettlePaystackTransaction,
 } from './paystack';
 import {
@@ -24,6 +25,12 @@ import {
   readMtnMomoConfig,
   verifyMtnMomoTransaction,
 } from './mtnMomo';
+import {
+  FreeTrialOrderRecord,
+  FreeTrialStore,
+  FreeTrialTransactionContext,
+  startSevenDayFreeTrial,
+} from './freeTrial';
 import { getPaymentProviderRegistry } from './paymentProvider';
 
 function createPaystackMemoryStore(seedUsers: StoredUserRecord[] = []) {
@@ -417,3 +424,158 @@ test('MTN MoMo Eswatini sandbox initialization, pending, callback verification, 
   });
   assert.equal(replay.duplicate, true);
 });
+
+test('6. Paystack Global Plans payment methods map cleanly to Paystack channels and reject invalid methods', async () => {
+  assert.deepEqual(resolvePaystackChannels('apple_pay'), {
+    preferredMethod: 'apple_pay',
+    channels: ['apple_pay', 'card'],
+  });
+  assert.deepEqual(resolvePaystackChannels('google_pay'), {
+    preferredMethod: 'google_pay',
+    channels: ['card', 'google_pay'],
+  });
+  assert.deepEqual(resolvePaystackChannels('visa'), {
+    preferredMethod: 'visa',
+    channels: ['card'],
+  });
+  assert.deepEqual(resolvePaystackChannels('mastercard'), {
+    preferredMethod: 'mastercard',
+    channels: ['card'],
+  });
+  assert.deepEqual(resolvePaystackChannels('amex'), {
+    preferredMethod: 'amex',
+    channels: ['card'],
+  });
+  assert.throws(
+    () => resolvePaystackChannels('unsupported_wallet'),
+    (err: any) => err instanceof PaystackServiceError && err.statusCode === 400
+  );
+
+  const { store, txs } = createPaystackMemoryStore([{ uid: 'u_methods', subscriptionTier: 'free' }]);
+  const readyCfg = readPaystackConfig({
+    PAYSTACK_ENABLED: 'true',
+    PAYSTACK_MODE: 'test',
+    PAYSTACK_SECRET_KEY: 'sk_test_methods_000',
+    PAYSTACK_WEBHOOK_SECRET: 'whsec_test_methods_000',
+  });
+
+  let capturedPayload: any = null;
+  const fetchImpl: FetchLike = async (_url, init) => {
+    capturedPayload = JSON.parse(init?.body || '{}');
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        status: true,
+        data: {
+          authorization_url: 'https://checkout.paystack.com/mock_gpay',
+          access_code: 'ac_gpay',
+        },
+      }),
+    };
+  };
+
+  const result = await initializePaystackCheckout({
+    input: {
+      uid: 'u_methods',
+      email: 'u_methods@studylock.test',
+      emailVerified: true,
+      planId: 'ultimate',
+      billingCycle: 'monthly',
+      currency: 'ZAR',
+      preferredMethod: 'google_pay',
+      requestedReference: 'SL_PS_METHODS_GPAY_01',
+      callbackUrl: 'https://example.test/callback',
+    },
+    config: readyCfg,
+    store,
+    fetchImpl,
+  });
+
+  assert.equal(result.preferredMethod, 'google_pay');
+  assert.deepEqual(result.channels, ['card', 'google_pay']);
+  assert.deepEqual(capturedPayload.channels, ['card', 'google_pay']);
+  assert.equal(capturedPayload.metadata?.preferredMethod, 'google_pay');
+  assert.equal(txs.get('SL_PS_METHODS_GPAY_01')?.preferredMethod, 'google_pay');
+});
+
+test('7. 7-day free trial activates chosen plan, records preferred payment method without card data, and blocks repeat trials', async () => {
+  const trialOrders = new Map<string, FreeTrialOrderRecord>();
+  const trialUsers = new Map<string, StoredUserRecord>([
+    ['u_trial_1', { uid: 'u_trial_1', subscriptionTier: 'free' }],
+  ]);
+
+  const trialStore: FreeTrialStore = {
+    async runTransaction<T>(fn: (ctx: FreeTrialTransactionContext) => Promise<T>): Promise<T> {
+      const ctx: FreeTrialTransactionContext = {
+        async getUser(uid) {
+          const u = trialUsers.get(uid);
+          return u ? { ...u } : null;
+        },
+        async hasUsedFreeTrial(uid) {
+          for (const ord of trialOrders.values()) {
+            if (ord.uid === uid && ord.gatewayProvider === 'free_trial') return true;
+          }
+          return false;
+        },
+        async setTrialOrder(orderId, data) {
+          trialOrders.set(orderId, { ...data });
+        },
+        async activateUserTrial(uid, updates) {
+          const existing = trialUsers.get(uid) || { uid };
+          trialUsers.set(uid, {
+            ...existing,
+            subscriptionTier: updates.subscriptionTier,
+            subscriptionExpiresAt: updates.subscriptionExpiresAt,
+            activeOrderId: updates.activeOrderId,
+          });
+        },
+      };
+      return fn(ctx);
+    },
+  };
+
+  const baseNow = Date.UTC(2026, 11, 9, 12, 0, 0);
+  const started = await startSevenDayFreeTrial({
+    input: {
+      uid: 'u_trial_1',
+      email: 'trial@studylock.test',
+      emailVerified: true,
+      clientName: 'Lerato Ndlovu',
+      country: 'South Africa',
+      planId: 'advanced',
+      billingCycle: 'monthly',
+      currency: 'ZAR',
+      preferredMethod: 'mastercard',
+    },
+    store: trialStore,
+    nowMs: baseNow,
+  });
+
+  assert.equal(started.activated, true);
+  assert.equal(started.trialDays, 7);
+  assert.equal(started.preferredMethod, 'mastercard');
+  assert.equal(started.order.amount, 0);
+  assert.equal(started.order.paymentStatus, 'trial_active');
+  assert.equal(started.order.gatewayProvider, 'free_trial');
+  assert.equal(trialUsers.get('u_trial_1')?.subscriptionTier, 'advanced');
+
+  // Cannot start another trial while active or after expiry
+  await assert.rejects(
+    () =>
+      startSevenDayFreeTrial({
+        input: {
+          uid: 'u_trial_1',
+          email: 'trial@studylock.test',
+          emailVerified: true,
+          planId: 'ultimate',
+          preferredMethod: 'apple_pay',
+        },
+        store: trialStore,
+        nowMs: baseNow + 10 * 24 * 60 * 60 * 1000,
+      }),
+    (err: any) => err instanceof PaystackServiceError && err.statusCode === 409
+  );
+});
+
+

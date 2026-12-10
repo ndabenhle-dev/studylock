@@ -85,6 +85,7 @@ const PROVIDER_BADGE: Record<string, { label: string; style: string }> = {
 
 const PAYMENT_STATUS_STYLE: Record<string, string> = {
   paid: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+  trial_active: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30',
   gateway_verified: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30',
   checkout_initiated: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30',
   pending: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
@@ -677,9 +678,14 @@ export const CloudUsersPanel: React.FC = () => {
                                     <span className="px-2 py-1 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-cyan-300 text-[10px] font-bold">
                                       Server-Verified ({o.gatewayProvider})
                                     </span>
+                                  ) : o.gatewayProvider === 'free_trial' ? (
+                                    <span className="px-2 py-1 rounded-lg bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 text-[10px] font-bold">
+                                      7-Day Trial ({o.gatewaySessionId || 'card'})
+                                    </span>
                                   ) : (
                                     o.paymentStatus !== 'paid' &&
                                     o.paymentStatus !== 'free_active' &&
+                                    o.paymentStatus !== 'trial_active' &&
                                     o.paymentStatus !== 'cancelled' && (
                                       <button
                                         disabled={updatingId === o.orderId}

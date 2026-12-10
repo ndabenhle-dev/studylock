@@ -28,6 +28,11 @@ import {
   readMtnMomoConfig,
   verifyMtnMomoTransaction,
 } from './server/mtnMomo';
+import {
+  FreeTrialStore,
+  createFirestoreFreeTrialStore,
+  startSevenDayFreeTrial,
+} from './server/freeTrial';
 import { getPaymentProviderRegistry } from './server/paymentProvider';
 
 // Load local .env.local and .env without overriding already-set host/container env vars
@@ -233,6 +238,17 @@ function getFirebaseAdminMtnStore(): { store: MtnMomoStore | null; error: string
   const dbId = process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim();
   const db = dbId && dbId !== '(default)' ? getAdminFirestore(app, dbId) : getAdminFirestore(app);
   return { store: createFirestoreMtnMomoStore(db), error: null };
+}
+
+function getFirebaseAdminFreeTrialStore(): { store: FreeTrialStore | null; error: string | null } {
+  const { projectId, error } = resolveServerFirebaseConfig();
+  if (!projectId) {
+    return { store: null, error: error || 'Missing Firebase project configuration.' };
+  }
+  const app = getApps().length ? getApp() : initializeApp({ projectId });
+  const dbId = process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID?.trim();
+  const db = dbId && dbId !== '(default)' ? getAdminFirestore(app, dbId) : getAdminFirestore(app);
+  return { store: createFirestoreFreeTrialStore(db), error: null };
 }
 
 function sendPaystackRouteError(res: Response, err: unknown, fallbackMessage: string) {
@@ -658,6 +674,7 @@ async function startServer() {
           clientName = '',
           country = 'South Africa',
           orderId,
+          preferredMethod,
           originUrl,
         } = req.body || {};
 
@@ -675,6 +692,7 @@ async function startServer() {
             billingCycle: String(billingCycle || ''),
             currency: String(currency || ''),
             existingOrderId: typeof orderId === 'string' ? orderId : undefined,
+            preferredMethod: typeof preferredMethod === 'string' ? preferredMethod : undefined,
             callbackUrl,
           },
           config: paystackCfg,
@@ -886,6 +904,48 @@ async function startServer() {
         return res.json({ provider: mtnStatus, transactions });
       } catch (err) {
         return sendPaystackRouteError(res, err, 'Failed to load MTN MoMo transactions.');
+      }
+    }
+  );
+
+  // 5g. 7-Day Free Trial Registration (Protected, No Card Collection Required)
+  app.post(
+    '/api/subscriptions/start-free-trial',
+    requireFirebaseAuth,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const { store, error: storeErr } = getFirebaseAdminFreeTrialStore();
+        if (!store) {
+          return res.status(503).json({ error: storeErr || 'Database store unavailable.' });
+        }
+        const {
+          planId = 'advanced',
+          billingCycle = 'monthly',
+          currency = 'ZAR',
+          clientName = '',
+          country = 'South Africa',
+          preferredMethod = 'visa',
+          notes = '',
+        } = req.body || {};
+
+        const result = await startSevenDayFreeTrial({
+          input: {
+            uid: req.user!.uid,
+            email: req.user?.email || '',
+            emailVerified: Boolean(req.user?.email_verified),
+            clientName: String(clientName || req.user?.name || 'StudyLock Learner'),
+            country: String(country || 'South Africa'),
+            planId: String(planId || 'advanced'),
+            billingCycle: String(billingCycle || 'monthly'),
+            currency: String(currency || 'ZAR'),
+            preferredMethod: String(preferredMethod || 'visa'),
+            notes: typeof notes === 'string' ? notes : '',
+          },
+          store,
+        });
+        return res.json(result);
+      } catch (err) {
+        return sendPaystackRouteError(res, err, 'Could not activate 7-day free trial.');
       }
     }
   );
